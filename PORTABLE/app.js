@@ -5,7 +5,14 @@ const TEAM_KEY="osint_console_team";
 const HISTORY_KEY="osint_console_history";
 const USERS_KEY="osint_users_v1";
 const SESSION_KEY="osint_session_user";
-const API_BASE=localStorage.getItem("osint_api_base")||"http://localhost:8787/api";
+const isWebContext = window.location.protocol === "http:" || window.location.protocol === "https:";
+const defaultApiBase = isWebContext ? (window.location.origin + "/api") : "http://localhost:8787/api";
+let savedApiBase = localStorage.getItem("osint_api_base") || "";
+if (isWebContext && /localhost:8787\/api/i.test(savedApiBase)) {
+savedApiBase = "";
+localStorage.removeItem("osint_api_base");
+}
+const API_BASE=savedApiBase||defaultApiBase;
 const API_TOKEN_KEY="osint_api_token";
 const SOUND_KEY="osint_sound_enabled";
 const REQUIRE_BACKEND=true;
