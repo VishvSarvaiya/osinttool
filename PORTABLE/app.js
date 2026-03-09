@@ -351,6 +351,10 @@ btn.classList.toggle("activeNav",btn.getAttribute("data-module")===id);
 
 if(id==="history") renderHistory();
 if(id==="admin") refreshAdminPanel();
+if(window.innerWidth<=900){
+let sidebar=document.getElementById("sidebar");
+if(sidebar) sidebar.classList.add("collapsed");
+}
 }
 
 function applyTeam(team){
@@ -404,6 +408,16 @@ showModule("home");
 function toggleSidebar(){
 let sidebar=document.getElementById("sidebar");
 sidebar.classList.toggle("collapsed");
+}
+
+function syncMobileSidebar(){
+let sidebar=document.getElementById("sidebar");
+if(!sidebar) return;
+if(window.innerWidth<=900){
+sidebar.classList.add("collapsed");
+}else{
+sidebar.classList.remove("collapsed");
+}
 }
 
 function setAuthState(isAuthed){
@@ -1784,6 +1798,8 @@ addHistory("TECH-STACK",normalizeHost(input),"FAIL","network/CORS/API issue");
 async function bootstrap(){
 setAuthMode("login");
 showModule("home");
+syncMobileSidebar();
+window.addEventListener("resize",syncMobileSidebar);
 const sb=document.getElementById("soundBtn");
 if(sb) sb.innerText=soundEnabled?"SOUND ON":"SOUND OFF";
 startThreatMap();
