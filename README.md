@@ -68,7 +68,7 @@ Tip:
 Direct URL when backend is running:
 - `http://localhost:8787/index.html`
 
-## 5. Backend Mode (SQLite Database)
+## 5. Backend Mode (PostgreSQL Database)
 
 When backend is running, frontend auto-switches to API mode for auth/history/admin DB operations.
 
@@ -82,8 +82,8 @@ cd backend
 Health check:
 - `http://localhost:8787/api/health`
 
-Database file:
-- `backend/data/osint.db`
+Database:
+- PostgreSQL via `DATABASE_URL`
 
 ## 5.1 Deploy Online (GitHub + Render)
 
@@ -102,14 +102,15 @@ Steps:
    - `https://your-app.onrender.com/index.html`
 
 Important:
-- SQLite is fine for local learning.
-- For reliable cloud persistence, move to managed Postgres (Neon/Supabase/Render Postgres).
+- Use managed Postgres for reliable persistence (Render Postgres / Neon / Supabase).
+- Without Postgres, account/history data is not guaranteed to persist on free web instances.
 
 ### Environment variables (recommended)
 ```powershell
 $env:JWT_SECRET="use-a-long-random-secret"
 $env:ADMIN_PASS="change-admin-pass"
 $env:CORS_ORIGINS="http://localhost:5500,http://127.0.0.1:5500"
+$env:DATABASE_URL="postgres://user:password@host:5432/dbname"
 & "C:\Program Files\nodejs\npm.cmd" start
 ```
 

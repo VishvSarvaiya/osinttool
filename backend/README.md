@@ -1,4 +1,4 @@
-# OSINT Backend (SQLite)
+# OSINT Backend (PostgreSQL)
 
 ## Run
 1. Open terminal in `backend`
@@ -13,8 +13,9 @@ Server default:
 Health check:
 - `http://localhost:8787/api/health`
 
-## Database location
-- `backend/data/osint.db`
+## Database
+- Uses PostgreSQL (`DATABASE_URL`)
+- Data persists across restarts/redeploys
 
 ## What is stored
 - Users (username, email, hashed password, role, disabled flag)
@@ -38,12 +39,14 @@ Recommended env vars:
 - `ADMIN_PASS` (change default)
 - `CORS_ORIGINS` (comma-separated allowed frontend origins)
 - `BCRYPT_ROUNDS` (default 12)
+- `DATABASE_URL` (required, PostgreSQL connection string)
 
 Example:
 ```powershell
 $env:JWT_SECRET="use-a-long-random-secret"
 $env:ADMIN_PASS="change-admin-pass"
 $env:CORS_ORIGINS="http://localhost:5500,http://127.0.0.1:5500"
+$env:DATABASE_URL="postgres://user:password@host:5432/dbname"
 npm.cmd start
 ```
 
@@ -53,6 +56,7 @@ In production (`NODE_ENV=production`), server now refuses to start if:
 - `JWT_SECRET` is missing
 - `ADMIN_PASS` is missing
 - `CORS_ORIGINS` is empty
+- `DATABASE_URL` is missing
 
 Local development still supports localhost/file-based workflow.
 
@@ -69,3 +73,4 @@ Set these env vars in Render:
 - `JWT_SECRET=<strong-random-secret>`
 - `ADMIN_PASS=<strong-admin-password>`
 - `CORS_ORIGINS=https://your-app.onrender.com`
+- `DATABASE_URL=<your-render-postgres-external-url>`

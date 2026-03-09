@@ -1,4 +1,3 @@
-const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const express = require("express");
@@ -7,7 +6,7 @@ const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const Database = require("better-sqlite3");
+const { Pool } = require("pg");
 
 const APP_PORT = process.env.PORT ? Number(process.env.PORT) : 8787;
 const NODE_ENV = process.env.NODE_ENV || "development";
@@ -16,14 +15,16 @@ const DEFAULT_ADMIN_PASS = "Vishv@2709";
 const JWT_SECRET = process.env.JWT_SECRET || (IS_PROD ? "" : crypto.randomBytes(48).toString("hex"));
 const ADMIN_USER = "vishv";
 const ADMIN_PASS = process.env.ADMIN_PASS || (IS_PROD ? "" : DEFAULT_ADMIN_PASS);
+const DATABASE_URL = process.env.DATABASE_URL || "";
 const BCRYPT_ROUNDS = Math.max(10, Number(process.env.BCRYPT_ROUNDS || 12) || 12);
 const CORS_ORIGINS = (process.env.CORS_ORIGINS || "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5500,http://127.0.0.1:5500")
   .split(",")
-  .map(s => s.trim())
+  .map((s) => s.trim())
   .filter(Boolean);
+const frontendDir = path.join(__dirname, "..", "PORTABLE");
 
 function isLocalDevOrigin(origin) {
-  if (origin === "null") return true; // file:// pages send Origin: null
+  if (origin === "null") return true;
   try {
     const u = new URL(origin);
     const host = (u.hostname || "").toLowerCase();
@@ -34,6 +35,10 @@ function isLocalDevOrigin(origin) {
   }
 }
 
+if (!DATABASE_URL) {
+  console.error("[SECURITY] DATABASE_URL is required.");
+  process.exit(1);
+}
 if (!JWT_SECRET) {
   console.error("[SECURITY] JWT_SECRET is required in production.");
   process.exit(1);
@@ -51,66 +56,112 @@ if (IS_PROD && CORS_ORIGINS.length === 0) {
   process.exit(1);
 }
 
-const dataDir = path.join(__dirname, "data");
-const frontendDir = path.join(__dirname, "..", "PORTABLE");
-if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
-const dbPath = path.join(dataDir, "osint.db");
-const db = new Database(dbPath);
+const pool = new Pool({
+  connectionString: DATABASE_URL,
+  ssl: IS_PROD ? { rejectUnauthorized: false } : false
+});
 
-db.exec(`
-CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  username TEXT NOT NULL UNIQUE,
-  email TEXT NOT NULL UNIQUE,
-  pass_hash TEXT NOT NULL,
-  role TEXT NOT NULL DEFAULT 'user',
-  disabled INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
+async function q(sql, params = []) {
+  return pool.query(sql, params);
+}
 
-CREATE TABLE IF NOT EXISTS login_logs (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  username TEXT NOT NULL,
-  login_time TEXT NOT NULL,
-  ip TEXT,
-  user_agent TEXT,
-  ok INTEGER NOT NULL
-);
+async function one(sql, params = []) {
+  const { rows } = await q(sql, params);
+  return rows[0] || null;
+}
 
-CREATE TABLE IF NOT EXISTS user_settings (
-  user_id INTEGER PRIMARY KEY,
-  team_mode TEXT NOT NULL DEFAULT 'blue',
-  updated_at TEXT NOT NULL,
-  FOREIGN KEY(user_id) REFERENCES users(id)
-);
+async function initDb() {
+  await q(`
+    CREATE TABLE IF NOT EXISTS users (
+      id BIGSERIAL PRIMARY KEY,
+      username TEXT NOT NULL UNIQUE,
+      email TEXT NOT NULL UNIQUE,
+      pass_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'user',
+      disabled INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL
+    );
+  `);
 
-CREATE TABLE IF NOT EXISTS scan_history (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER NOT NULL,
-  time TEXT NOT NULL,
-  type TEXT NOT NULL,
-  target TEXT NOT NULL,
-  status TEXT NOT NULL,
-  detail TEXT,
-  FOREIGN KEY(user_id) REFERENCES users(id)
-);
-`);
+  await q(`
+    CREATE TABLE IF NOT EXISTS login_logs (
+      id BIGSERIAL PRIMARY KEY,
+      username TEXT NOT NULL,
+      login_time TIMESTAMPTZ NOT NULL,
+      ip TEXT,
+      user_agent TEXT,
+      ok INTEGER NOT NULL
+    );
+  `);
 
-function seedAdmin() {
+  await q(`
+    CREATE TABLE IF NOT EXISTS user_settings (
+      user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      team_mode TEXT NOT NULL DEFAULT 'blue',
+      updated_at TIMESTAMPTZ NOT NULL
+    );
+  `);
+
+  await q(`
+    CREATE TABLE IF NOT EXISTS scan_history (
+      id BIGSERIAL PRIMARY KEY,
+      user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      time TEXT NOT NULL,
+      type TEXT NOT NULL,
+      target TEXT NOT NULL,
+      status TEXT NOT NULL,
+      detail TEXT
+    );
+  `);
+
   const now = new Date().toISOString();
-  const existing = db.prepare("SELECT id FROM users WHERE username=?").get(ADMIN_USER);
+  const existing = await one("SELECT id FROM users WHERE username=$1", [ADMIN_USER]);
   if (!existing) {
     const passHash = bcrypt.hashSync(ADMIN_PASS, BCRYPT_ROUNDS);
-    db.prepare(`
-      INSERT INTO users(username,email,pass_hash,role,disabled,created_at,updated_at)
-      VALUES(?,?,?,?,0,?,?)
-    `).run(ADMIN_USER, "vishv@local.admin", passHash, "admin", now, now);
+    await q(
+      `INSERT INTO users(username,email,pass_hash,role,disabled,created_at,updated_at)
+       VALUES($1,$2,$3,'admin',0,$4,$4)`,
+      [ADMIN_USER, "vishv@local.admin", passHash, now]
+    );
   } else {
-    db.prepare("UPDATE users SET role='admin', disabled=0, updated_at=? WHERE username=?").run(now, ADMIN_USER);
+    await q(
+      "UPDATE users SET role='admin', disabled=0, updated_at=$1 WHERE username=$2",
+      [now, ADMIN_USER]
+    );
   }
 }
-seedAdmin();
+
+function signToken(user) {
+  return jwt.sign({ sub: user.id, username: user.username, role: user.role }, JWT_SECRET, { expiresIn: "30d" });
+}
+
+function asyncWrap(fn) {
+  return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+}
+
+async function authRequired(req, res, next) {
+  try {
+    const header = req.headers.authorization || "";
+    const token = header.startsWith("Bearer ") ? header.slice(7) : null;
+    if (!token) return res.status(401).json({ error: "missing token" });
+    const decoded = jwt.verify(token, JWT_SECRET);
+    const user = await one(
+      "SELECT id,username,email,role,disabled FROM users WHERE id=$1",
+      [decoded.sub]
+    );
+    if (!user || Number(user.disabled) === 1) return res.status(401).json({ error: "user unavailable" });
+    req.user = user;
+    next();
+  } catch {
+    res.status(401).json({ error: "invalid token" });
+  }
+}
+
+function adminRequired(req, res, next) {
+  if (req.user && req.user.username === ADMIN_USER && req.user.role === "admin") return next();
+  return res.status(403).json({ error: "admin only" });
+}
 
 const app = express();
 app.set("trust proxy", 1);
@@ -137,150 +188,137 @@ const authLimiter = rateLimit({
 app.use("/api/login", authLimiter);
 app.use("/api/register", authLimiter);
 
-function signToken(user) {
-  return jwt.sign(
-    { sub: user.id, username: user.username, role: user.role },
-    JWT_SECRET,
-    { expiresIn: "30d" }
-  );
-}
+app.get("/api/health", asyncWrap(async (_req, res) => {
+  await q("SELECT 1");
+  res.json({ ok: true, dbType: "postgres" });
+}));
 
-function authRequired(req, res, next) {
-  try {
-    const header = req.headers.authorization || "";
-    const token = header.startsWith("Bearer ") ? header.slice(7) : null;
-    if (!token) return res.status(401).json({ error: "missing token" });
-    const decoded = jwt.verify(token, JWT_SECRET);
-    const user = db.prepare("SELECT id,username,email,role,disabled FROM users WHERE id=?").get(decoded.sub);
-    if (!user || user.disabled) return res.status(401).json({ error: "user unavailable" });
-    req.user = user;
-    next();
-  } catch {
-    res.status(401).json({ error: "invalid token" });
-  }
-}
-
-function adminRequired(req, res, next) {
-  if (req.user && req.user.username === ADMIN_USER && req.user.role === "admin") return next();
-  return res.status(403).json({ error: "admin only" });
-}
-
-function decodeToken(token) {
-  try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    const user = db.prepare("SELECT id,username,email,role,disabled FROM users WHERE id=?").get(decoded.sub);
-    if (!user || user.disabled) return null;
-    return user;
-  } catch {
-    return null;
-  }
-}
-
-app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, dbPath });
-});
-
-app.post("/api/register", (req, res) => {
+app.post("/api/register", asyncWrap(async (req, res) => {
   const username = String(req.body.username || "").trim();
   const email = String(req.body.email || "").trim().toLowerCase();
   const password = String(req.body.password || "");
   if (!/^[a-zA-Z0-9_.-]{3,24}$/.test(username)) return res.status(400).json({ error: "invalid username" });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: "invalid email" });
   if (password.length < 8) return res.status(400).json({ error: "password too short (min 8)" });
-  const exists = db.prepare("SELECT id FROM users WHERE username=? OR email=?").get(username, email);
+
+  const exists = await one("SELECT id FROM users WHERE username=$1 OR email=$2", [username, email]);
   if (exists) return res.status(409).json({ error: "username/email exists" });
+
   const now = new Date().toISOString();
   const passHash = bcrypt.hashSync(password, BCRYPT_ROUNDS);
-  db.prepare(`
-    INSERT INTO users(username,email,pass_hash,role,disabled,created_at,updated_at)
-    VALUES(?,?,?,?,0,?,?)
-  `).run(username, email, passHash, "user", now, now);
+  await q(
+    `INSERT INTO users(username,email,pass_hash,role,disabled,created_at,updated_at)
+     VALUES($1,$2,$3,'user',0,$4,$4)`,
+    [username, email, passHash, now]
+  );
   res.json({ ok: true });
-});
+}));
 
-app.post("/api/login", (req, res) => {
+app.post("/api/login", asyncWrap(async (req, res) => {
   const login = String(req.body.login || "").trim().toLowerCase();
   const password = String(req.body.password || "");
-  const ip = req.headers["x-forwarded-for"] || req.socket.remoteAddress || "";
-  const userAgent = req.headers["user-agent"] || "";
-  const user = db.prepare(`
-    SELECT id,username,email,role,disabled,pass_hash
-    FROM users
-    WHERE lower(username)=? OR lower(email)=?
-  `).get(login, login);
+  const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "");
+  const userAgent = String(req.headers["user-agent"] || "");
+  const user = await one(
+    `SELECT id,username,email,role,disabled,pass_hash
+     FROM users
+     WHERE lower(username)=$1 OR lower(email)=$1
+     LIMIT 1`,
+    [login]
+  );
+
   let ok = 0;
-  if (user && !user.disabled && bcrypt.compareSync(password, user.pass_hash)) ok = 1;
-  db.prepare(`
-    INSERT INTO login_logs(username,login_time,ip,user_agent,ok)
-    VALUES(?,?,?,?,?)
-  `).run(user ? user.username : login, new Date().toISOString(), String(ip), String(userAgent), ok);
-  if (!ok) return res.status(401).json({ error: user && user.disabled ? "account disabled" : "invalid credentials" });
+  if (user && Number(user.disabled) !== 1 && bcrypt.compareSync(password, user.pass_hash)) ok = 1;
+  await q(
+    `INSERT INTO login_logs(username,login_time,ip,user_agent,ok)
+     VALUES($1,$2,$3,$4,$5)`,
+    [user ? user.username : login, new Date().toISOString(), ip, userAgent, ok]
+  );
+
+  if (!ok) return res.status(401).json({ error: user && Number(user.disabled) === 1 ? "account disabled" : "invalid credentials" });
   const token = signToken(user);
-  const team = db.prepare("SELECT team_mode FROM user_settings WHERE user_id=?").get(user.id)?.team_mode || "blue";
+  const teamRow = await one("SELECT team_mode FROM user_settings WHERE user_id=$1", [user.id]);
+  const team = teamRow?.team_mode || "blue";
   res.json({ ok: true, token, user: { username: user.username, email: user.email, role: user.role }, team });
-});
+}));
 
-app.get("/api/me", authRequired, (req, res) => {
-  const team = db.prepare("SELECT team_mode FROM user_settings WHERE user_id=?").get(req.user.id)?.team_mode || "blue";
+app.get("/api/me", authRequired, asyncWrap(async (req, res) => {
+  const teamRow = await one("SELECT team_mode FROM user_settings WHERE user_id=$1", [req.user.id]);
+  const team = teamRow?.team_mode || "blue";
   res.json({ ok: true, user: req.user, team });
-});
+}));
 
-app.post("/api/team", authRequired, (req, res) => {
+app.post("/api/team", authRequired, asyncWrap(async (req, res) => {
   const team = req.body.team === "red" ? "red" : "blue";
   const now = new Date().toISOString();
-  db.prepare(`
-    INSERT INTO user_settings(user_id,team_mode,updated_at)
-    VALUES(?,?,?)
-    ON CONFLICT(user_id) DO UPDATE SET team_mode=excluded.team_mode, updated_at=excluded.updated_at
-  `).run(req.user.id, team, now);
+  await q(
+    `INSERT INTO user_settings(user_id,team_mode,updated_at)
+     VALUES($1,$2,$3)
+     ON CONFLICT(user_id)
+     DO UPDATE SET team_mode=EXCLUDED.team_mode, updated_at=EXCLUDED.updated_at`,
+    [req.user.id, team, now]
+  );
   res.json({ ok: true, team });
-});
+}));
 
-app.get("/api/history", authRequired, (req, res) => {
-  const rows = db.prepare(`
-    SELECT time,type,target,status,detail
-    FROM scan_history WHERE user_id=?
-    ORDER BY id DESC LIMIT 300
-  `).all(req.user.id);
+app.get("/api/history", authRequired, asyncWrap(async (req, res) => {
+  const { rows } = await q(
+    `SELECT time,type,target,status,detail
+     FROM scan_history
+     WHERE user_id=$1
+     ORDER BY id DESC
+     LIMIT 300`,
+    [req.user.id]
+  );
   res.json({ ok: true, items: rows });
-});
+}));
 
-app.post("/api/history", authRequired, (req, res) => {
+app.post("/api/history", authRequired, asyncWrap(async (req, res) => {
   const time = String(req.body.time || new Date().toLocaleString());
   const type = String(req.body.type || "").slice(0, 60);
   const target = String(req.body.target || "").slice(0, 200);
   const status = String(req.body.status || "").slice(0, 20);
   const detail = String(req.body.detail || "").slice(0, 1000);
   if (!type || !target || !status) return res.status(400).json({ error: "invalid history payload" });
-  db.prepare(`
-    INSERT INTO scan_history(user_id,time,type,target,status,detail)
-    VALUES(?,?,?,?,?,?)
-  `).run(req.user.id, time, type, target, status, detail);
-  res.json({ ok: true });
-});
 
-app.delete("/api/history", authRequired, (req, res) => {
-  db.prepare("DELETE FROM scan_history WHERE user_id=?").run(req.user.id);
+  await q(
+    `INSERT INTO scan_history(user_id,time,type,target,status,detail)
+     VALUES($1,$2,$3,$4,$5,$6)`,
+    [req.user.id, time, type, target, status, detail]
+  );
   res.json({ ok: true });
-});
+}));
 
-app.get("/api/admin/users", authRequired, adminRequired, (_req, res) => {
-  const rows = db.prepare(`
-    SELECT username,email,role,disabled,created_at
-    FROM users ORDER BY username ASC
-  `).all();
+app.delete("/api/history", authRequired, asyncWrap(async (req, res) => {
+  await q("DELETE FROM scan_history WHERE user_id=$1", [req.user.id]);
+  res.json({ ok: true });
+}));
+
+app.get("/api/admin/users", authRequired, adminRequired, asyncWrap(async (_req, res) => {
+  const { rows } = await q(
+    `SELECT username,email,role,disabled,created_at
+     FROM users
+     ORDER BY username ASC`
+  );
   res.json({ ok: true, users: rows });
-});
+}));
 
-app.get("/api/admin/db-overview", authRequired, adminRequired, (_req, res) => {
-  const counts = {
-    users: db.prepare("SELECT COUNT(*) c FROM users").get().c,
-    login_logs: db.prepare("SELECT COUNT(*) c FROM login_logs").get().c,
-    user_settings: db.prepare("SELECT COUNT(*) c FROM user_settings").get().c,
-    scan_history: db.prepare("SELECT COUNT(*) c FROM scan_history").get().c
-  };
-  res.json({ ok: true, dbPath, counts });
-});
+app.get("/api/admin/db-overview", authRequired, adminRequired, asyncWrap(async (_req, res) => {
+  const users = await one("SELECT COUNT(*)::int c FROM users");
+  const loginLogs = await one("SELECT COUNT(*)::int c FROM login_logs");
+  const settings = await one("SELECT COUNT(*)::int c FROM user_settings");
+  const history = await one("SELECT COUNT(*)::int c FROM scan_history");
+  res.json({
+    ok: true,
+    dbPath: "postgres",
+    counts: {
+      users: users.c,
+      login_logs: loginLogs.c,
+      user_settings: settings.c,
+      scan_history: history.c
+    }
+  });
+}));
 
 const dbViewTickets = new Map();
 setInterval(() => {
@@ -296,25 +334,29 @@ app.post("/api/admin/db-view-ticket", authRequired, adminRequired, (req, res) =>
   res.json({ ok: true, url: `/api/admin/db-view?ticket=${ticket}` });
 });
 
-app.get("/api/admin/db-view", (req, res) => {
+app.get("/api/admin/db-view", asyncWrap(async (req, res) => {
   const ticket = String(req.query.ticket || "");
   const info = dbViewTickets.get(ticket);
-  if (!info || info.exp <= Date.now()) {
+  if (!info || info.exp <= Date.now()) return res.status(403).send("Forbidden");
+  dbViewTickets.delete(ticket);
+
+  const user = await one(
+    "SELECT id,username,email,role,disabled FROM users WHERE id=$1",
+    [info.uid]
+  );
+  if (!user || Number(user.disabled) === 1 || user.username !== ADMIN_USER || user.role !== "admin") {
     return res.status(403).send("Forbidden");
   }
-  dbViewTickets.delete(ticket);
-  const user = db.prepare("SELECT id,username,email,role,disabled FROM users WHERE id=?").get(info.uid);
-  if (!user || user.disabled || user.username !== ADMIN_USER || user.role !== "admin") return res.status(403).send("Forbidden");
 
-  const users = db.prepare("SELECT username,email,role,disabled,created_at FROM users ORDER BY username").all();
-  const logs = db.prepare("SELECT username,login_time,ip,ok FROM login_logs ORDER BY id DESC LIMIT 100").all();
-  const history = db.prepare(`
+  const users = (await q("SELECT username,email,role,disabled,created_at FROM users ORDER BY username")).rows;
+  const logs = (await q("SELECT username,login_time,ip,ok FROM login_logs ORDER BY id DESC LIMIT 100")).rows;
+  const history = (await q(`
     SELECT u.username, h.time, h.type, h.target, h.status
     FROM scan_history h
     JOIN users u ON u.id=h.user_id
     ORDER BY h.id DESC
     LIMIT 200
-  `).all();
+  `)).rows;
 
   function esc(v) {
     return String(v ?? "").replace(/[&<>"']/g, (m) => ({
@@ -326,8 +368,8 @@ app.get("/api/admin/db-view", (req, res) => {
     }[m]));
   }
   function table(headers, rows) {
-    const head = `<tr>${headers.map(h => `<th>${esc(h)}</th>`).join("")}</tr>`;
-    const body = rows.map(r => `<tr>${Object.values(r).map(v => `<td>${esc(v)}</td>`).join("")}</tr>`).join("");
+    const head = `<tr>${headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>`;
+    const body = rows.map((r) => `<tr>${Object.values(r).map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("");
     return `<table border="1" cellspacing="0" cellpadding="6">${head}${body}</table>`;
   }
 
@@ -340,8 +382,7 @@ app.get("/api/admin/db-view", (req, res) => {
     th{background:#10243f}
     td,th{font-size:12px}
   </style></head><body>
-    <h1>OSINT Database View</h1>
-    <div>DB: ${esc(dbPath)}</div>
+    <h1>OSINT Database View (Postgres)</h1>
     <h2>Users</h2>
     ${table(["username","email","role","disabled","created_at"], users)}
     <h2>Recent Login Logs</h2>
@@ -351,55 +392,75 @@ app.get("/api/admin/db-view", (req, res) => {
   </body></html>`;
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.send(html);
-});
+}));
 
-app.get("/api/admin/history", authRequired, adminRequired, (_req, res) => {
-  const rows = db.prepare(`
+app.get("/api/admin/history", authRequired, adminRequired, asyncWrap(async (_req, res) => {
+  const { rows } = await q(`
     SELECT u.username, h.time, h.type, h.target, h.status, h.detail
     FROM scan_history h
     JOIN users u ON u.id=h.user_id
     ORDER BY h.id DESC
     LIMIT 1000
-  `).all();
+  `);
   res.json({ ok: true, items: rows });
-});
+}));
 
-app.post("/api/admin/reset-password", authRequired, adminRequired, (req, res) => {
+app.post("/api/admin/reset-password", authRequired, adminRequired, asyncWrap(async (req, res) => {
   const username = String(req.body.username || "").trim();
   const password = String(req.body.password || "");
-  if (!username || password.length < 6) return res.status(400).json({ error: "invalid input" });
-  const user = db.prepare("SELECT id FROM users WHERE username=?").get(username);
+  if (!username || password.length < 8) return res.status(400).json({ error: "invalid input" });
+
+  const user = await one("SELECT id FROM users WHERE username=$1", [username]);
   if (!user) return res.status(404).json({ error: "user not found" });
+
   const passHash = bcrypt.hashSync(password, BCRYPT_ROUNDS);
-  db.prepare("UPDATE users SET pass_hash=?, updated_at=? WHERE username=?")
-    .run(passHash, new Date().toISOString(), username);
+  await q("UPDATE users SET pass_hash=$1, updated_at=$2 WHERE username=$3", [passHash, new Date().toISOString(), username]);
   res.json({ ok: true });
-});
+}));
 
-app.post("/api/admin/toggle-user", authRequired, adminRequired, (req, res) => {
+app.post("/api/admin/toggle-user", authRequired, adminRequired, asyncWrap(async (req, res) => {
   const username = String(req.body.username || "").trim();
   if (!username || username === ADMIN_USER) return res.status(400).json({ error: "invalid target" });
-  const user = db.prepare("SELECT disabled FROM users WHERE username=?").get(username);
+
+  const user = await one("SELECT disabled FROM users WHERE username=$1", [username]);
   if (!user) return res.status(404).json({ error: "user not found" });
-  const next = user.disabled ? 0 : 1;
-  db.prepare("UPDATE users SET disabled=?, updated_at=? WHERE username=?")
-    .run(next, new Date().toISOString(), username);
+
+  const next = Number(user.disabled) === 1 ? 0 : 1;
+  await q("UPDATE users SET disabled=$1, updated_at=$2 WHERE username=$3", [next, new Date().toISOString(), username]);
   res.json({ ok: true, disabled: !!next });
-});
+}));
 
-app.post("/api/admin/delete-user", authRequired, adminRequired, (req, res) => {
+app.post("/api/admin/delete-user", authRequired, adminRequired, asyncWrap(async (req, res) => {
   const username = String(req.body.username || "").trim();
   if (!username || username === ADMIN_USER) return res.status(400).json({ error: "invalid target" });
-  const user = db.prepare("SELECT id FROM users WHERE username=?").get(username);
+
+  const user = await one("SELECT id FROM users WHERE username=$1", [username]);
   if (!user) return res.status(404).json({ error: "user not found" });
-  db.prepare("DELETE FROM scan_history WHERE user_id=?").run(user.id);
-  db.prepare("DELETE FROM user_settings WHERE user_id=?").run(user.id);
-  db.prepare("DELETE FROM users WHERE id=?").run(user.id);
+
+  await q("DELETE FROM users WHERE id=$1", [user.id]);
   res.json({ ok: true });
+}));
+
+app.use((err, _req, res, _next) => {
+  if (String(err?.message || "").includes("CORS blocked")) {
+    return res.status(403).json({ error: "CORS blocked" });
+  }
+  console.error(err);
+  return res.status(500).json({ error: "internal server error" });
 });
 
-app.listen(APP_PORT, () => {
-  console.log(`Backend running on http://localhost:${APP_PORT}`);
-  console.log(`SQLite DB: ${dbPath}`);
-  console.log(`Frontend: http://localhost:${APP_PORT}/index.html`);
-});
+async function start() {
+  try {
+    await initDb();
+    app.listen(APP_PORT, () => {
+      console.log(`Backend running on http://localhost:${APP_PORT}`);
+      console.log("Database: postgres");
+      console.log(`Frontend: http://localhost:${APP_PORT}/index.html`);
+    });
+  } catch (e) {
+    console.error("[FATAL] Could not start backend:", e.message);
+    process.exit(1);
+  }
+}
+
+start();
