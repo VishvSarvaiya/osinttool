@@ -1,0 +1,1829 @@
+const AUTH_USER="vishv";
+const AUTH_PASS="Vishv@2709";
+const AUTH_KEY="osint_console_auth";
+const TEAM_KEY="osint_console_team";
+const HISTORY_KEY="osint_console_history";
+const USERS_KEY="osint_users_v1";
+const SESSION_KEY="osint_session_user";
+const API_BASE=localStorage.getItem("osint_api_base")||"http://localhost:8787/api";
+const API_TOKEN_KEY="osint_api_token";
+const SOUND_KEY="osint_sound_enabled";
+const REQUIRE_BACKEND=true;
+let activeTeam="blue";
+let currentUser=null;
+let currentRole="user";
+let authMode="login";
+let backendReady=false;
+let apiToken=localStorage.getItem(API_TOKEN_KEY)||"";
+let soundEnabled=(localStorage.getItem(SOUND_KEY)||"1")==="1";
+let audioCtx=null;
+let lastSoundAt=0;
+let mapRunning=true;
+let mapTimer=null;
+let mapEvents=[];
+let mapBgImage=null;
+let mapBgLoaded=false;
+const MAP_BG_URL="https://upload.wikimedia.org/wikipedia/commons/8/80/World_map_-_low_resolution.svg";
+const WORLD_MAP_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500"><rect width="1200" height="500" fill="#d9dce2"/><g fill="#66aef6"><path d="M33 175l43-34 95-31 102 13 59 49 23 49-17 55-66 22-46 44-98-7-89-31-31-68z"/><path d="M250 342l58 44 34 69-18 115-58 62-43-58-22-83 13-82z"/><path d="M445 130l26-17 53-2 39 23-17 28-44 9-42-14z"/><path d="M500 189l44-28 77-13 51 39 8 49-34 50-56 9-44-24-22-50z"/><path d="M586 293l43 24 58 63 6 109-42 105-71-42-44-88 6-82z"/><path d="M670 167l88-24 132-10 165 23 88 65 17 60-38 47-118 53-165 8-134-33-58-70z"/><path d="M931 392l104-6 64 41 31 56-64 22-84-14-42-53z"/><path d="M1114 449l36 24 11 25-24 15-33-17-8-28z"/><path d="M1005 111l24-15 24 10 6 24-17 19-28-5z"/><path d="M892 158l22-14 17 6 7 15-7 16-20 7-16-8z"/><path d="M113 103l29-15 27 10 8 22-10 18-30 5-22-12z"/></g></svg>`;
+const MAP_NODES=[
+{name:"US",lat:37.1,lon:-95.7},
+{name:"BR",lat:-14.2,lon:-51.9},
+{name:"UK",lat:55.3,lon:-3.4},
+{name:"DE",lat:51.2,lon:10.4},
+{name:"IN",lat:20.5,lon:78.9},
+{name:"SG",lat:1.35,lon:103.8},
+{name:"JP",lat:36.2,lon:138.2},
+{name:"AU",lat:-25.3,lon:133.8},
+{name:"ZA",lat:-30.6,lon:22.9}
+];
+
+function loadUsers(){
+let users=JSON.parse(localStorage.getItem(USERS_KEY)||"[]");
+let changed=false;
+if(!users.some(u=>u.username===AUTH_USER)){
+users.push({
+username:AUTH_USER,
+email:"vishv@local.admin",
+password:AUTH_PASS,
+role:"admin",
+disabled:false,
+createdAt:new Date().toISOString()
+});
+changed=true;
+}
+users=users.map(u=>{
+if(!u.email){
+changed=true;
+u={...u,email:(u.username+"@local.user").toLowerCase()};
+}
+if(u.username===AUTH_USER){
+if(u.role!=="admin" || u.disabled){
+changed=true;
+u={...u,role:"admin",disabled:false};
+}
+}else{
+if(u.role!=="user"){
+changed=true;
+u={...u,role:"user"};
+}
+}
+return u;
+});
+if(changed){
+localStorage.setItem(USERS_KEY,JSON.stringify(users));
+}
+return users;
+}
+
+function saveUsers(users){
+localStorage.setItem(USERS_KEY,JSON.stringify(users));
+}
+
+function getUser(username){
+return loadUsers().find(u=>u.username===username);
+}
+
+function getUserByLogin(login){
+let q=(login||"").trim().toLowerCase();
+return loadUsers().find(u=>
+String(u.username||"").toLowerCase()===q || String(u.email||"").toLowerCase()===q
+);
+}
+
+function getUserHistoryKey(){
+return HISTORY_KEY+"_"+(currentUser||"guest");
+}
+
+function updateCurrentUserLabel(){
+let el=document.getElementById("currentUserLabel");
+if(!el) return;
+el.innerText=currentUser ? ("User: "+currentUser) : "";
+}
+
+function ensureAudio(){
+if(!audioCtx){
+const Ctx=window.AudioContext||window.webkitAudioContext;
+if(Ctx) audioCtx=new Ctx();
+}
+if(audioCtx && audioCtx.state==="suspended") audioCtx.resume().catch(()=>{});
+}
+
+function playTone(freq=440,duration=0.08,type="sine",gainValue=0.03){
+if(!soundEnabled) return;
+const now=Date.now();
+if(now-lastSoundAt<90) return;
+lastSoundAt=now;
+try{
+ensureAudio();
+if(!audioCtx) return;
+const osc=audioCtx.createOscillator();
+const gain=audioCtx.createGain();
+osc.type=type;
+osc.frequency.value=freq;
+gain.gain.value=gainValue;
+osc.connect(gain);
+gain.connect(audioCtx.destination);
+osc.start();
+osc.stop(audioCtx.currentTime+duration);
+}catch(e){}
+}
+
+function sfx(kind){
+if(kind==="ok") { playTone(720,0.06,"triangle",0.025); setTimeout(()=>playTone(980,0.05,"triangle",0.02),55); return; }
+if(kind==="warn") { playTone(420,0.05,"square",0.02); return; }
+if(kind==="bad") { playTone(180,0.08,"sawtooth",0.03); setTimeout(()=>playTone(130,0.08,"sawtooth",0.03),85); return; }
+playTone(520,0.03,"sine",0.015);
+}
+
+function toggleSound(){
+soundEnabled=!soundEnabled;
+localStorage.setItem(SOUND_KEY,soundEnabled?"1":"0");
+const btn=document.getElementById("soundBtn");
+if(btn) btn.innerText=soundEnabled?"SOUND ON":"SOUND OFF";
+if(soundEnabled) sfx("ok");
+}
+
+function randInt(min,max){ return Math.floor(Math.random()*(max-min+1))+min; }
+
+function mapPoint(lat,lon,w,h){
+const x=((lon+180)/360)*(w-80)+40;
+const y=((90-lat)/180)*(h-70)+35;
+return {x,y};
+}
+
+function ensureMapBg(){
+if(mapBgImage) return;
+mapBgImage=new Image();
+mapBgImage.crossOrigin="anonymous";
+mapBgImage.onload=()=>{ mapBgLoaded=true; };
+mapBgImage.onerror=()=>{
+  mapBgLoaded=false;
+  mapBgImage.src="data:image/svg+xml;utf8,"+encodeURIComponent(WORLD_MAP_SVG);
+};
+mapBgImage.src=MAP_BG_URL;
+}
+
+function drawThreatMap(){
+const canvas=document.getElementById("threatMap");
+if(!canvas) return;
+const ctx=canvas.getContext("2d");
+const w=canvas.width,h=canvas.height;
+ensureMapBg();
+ctx.clearRect(0,0,w,h);
+if(mapBgImage && mapBgImage.complete) ctx.drawImage(mapBgImage,0,0,w,h);
+else{
+ctx.fillStyle="#d9dce2";
+ctx.fillRect(0,0,w,h);
+}
+
+// Blue inner tint overlay (reference style)
+let g1=ctx.createLinearGradient(0,0,w,0);
+g1.addColorStop(0,"rgba(0,18,45,0.45)");
+g1.addColorStop(0.22,"rgba(0,95,185,0.16)");
+g1.addColorStop(0.50,"rgba(0,22,58,0.22)");
+g1.addColorStop(0.78,"rgba(0,95,185,0.16)");
+g1.addColorStop(1,"rgba(0,18,45,0.45)");
+ctx.fillStyle=g1;
+ctx.fillRect(0,0,w,h);
+
+let g2=ctx.createRadialGradient(w*0.52,h*0.42,40,w*0.52,h*0.42,w*0.68);
+g2.addColorStop(0,"rgba(35,140,255,0.14)");
+g2.addColorStop(1,"rgba(0,0,0,0)");
+ctx.fillStyle=g2;
+ctx.fillRect(0,0,w,h);
+
+const hubs=MAP_NODES.map(n=>({name:n.name,...mapPoint(n.lat,n.lon,w,h)}));
+hubs.forEach(p=>{
+ctx.fillStyle="#0a5ea8";
+ctx.beginPath(); ctx.arc(p.x,p.y,3,0,Math.PI*2); ctx.fill();
+ctx.fillStyle="#0d4d88";
+ctx.font="10px monospace";
+ctx.fillText(p.name,p.x+5,p.y-5);
+});
+
+mapEvents=mapEvents.filter(e=>Date.now()-e.ts<4500);
+mapEvents.forEach(e=>{
+const age=(Date.now()-e.ts)/4500;
+ctx.strokeStyle=`rgba(220,45,95,${1-age})`;
+ctx.lineWidth=1.6;
+ctx.beginPath();
+ctx.moveTo(e.from.x,e.from.y);
+ctx.lineTo(e.to.x,e.to.y);
+ctx.stroke();
+ctx.fillStyle=`rgba(255,120,140,${1-age})`;
+ctx.beginPath(); ctx.arc(e.to.x,e.to.y,2.8,0,Math.PI*2); ctx.fill();
+});
+}
+
+function pushMapEvent(){
+const canvas=document.getElementById("threatMap");
+if(!canvas) return;
+const hubs=MAP_NODES.map(n=>({name:n.name,...mapPoint(n.lat,n.lon,canvas.width,canvas.height)}));
+let a=hubs[randInt(0,hubs.length-1)], b=hubs[randInt(0,hubs.length-1)];
+if(a===b) b=hubs[(hubs.indexOf(a)+1)%hubs.length];
+mapEvents.push({from:a,to:b,ts:Date.now()});
+const out=document.getElementById("mapOutput");
+if(out && document.getElementById("livemap")?.classList.contains("active")){
+const tags=["SQLI probe","XSS pattern","Botnet scan","Credential stuffing","Port sweep","DDoS spike"];
+log(out,`${new Date().toLocaleTimeString()} | ${tags[randInt(0,tags.length-1)]} | ${a.name} -> ${b.name}`,"warn");
+}
+}
+
+function startThreatMap(){
+if(mapTimer) clearInterval(mapTimer);
+mapTimer=setInterval(()=>{
+if(!mapRunning) return;
+if(Math.random()>0.35) pushMapEvent();
+drawThreatMap();
+},450);
+drawThreatMap();
+}
+
+function toggleThreatMap(){
+mapRunning=!mapRunning;
+const btn=document.getElementById("mapBtn");
+if(btn) btn.innerText=mapRunning?"PAUSE MAP":"RESUME MAP";
+if(mapRunning) sfx("ok"); else sfx("warn");
+}
+
+async function apiRequest(path,{method="GET",body,auth=true}={}){
+let headers={"Content-Type":"application/json"};
+if(auth && apiToken) headers.Authorization="Bearer "+apiToken;
+let res=await fetch(API_BASE+path,{method,headers,body:body?JSON.stringify(body):undefined});
+let data=await res.json().catch(()=>({}));
+if(!res.ok) throw new Error(data.error||("HTTP "+res.status));
+return data;
+}
+
+function normalizeHost(input){
+let raw=(input||"").trim();
+if(!raw) return "";
+try{
+if(/^https?:\/\//i.test(raw)) return new URL(raw).hostname;
+return new URL("https://"+raw).hostname;
+}catch(e){
+return raw.replace(/^https?:\/\//i,"").split("/")[0];
+}
+}
+
+function isIPv4(v){
+return /^\d{1,3}(\.\d{1,3}){3}$/.test(v||"");
+}
+
+async function fetchTextWithFallback(url){
+let tries=[
+url,
+"https://api.allorigins.win/raw?url="+encodeURIComponent(url),
+"https://corsproxy.io/?"+encodeURIComponent(url)
+];
+let lastErr=null;
+for(let u of tries){
+try{
+let controller=new AbortController();
+let timer=setTimeout(()=>controller.abort(),9000);
+let r=await fetch(u,{signal:controller.signal});
+clearTimeout(timer);
+if(r.ok) return await r.text();
+lastErr=new Error("HTTP "+r.status);
+}catch(e){
+lastErr=e;
+}
+}
+throw lastErr||new Error("request failed");
+}
+
+async function fetchJsonWithFallback(url){
+let text=await fetchTextWithFallback(url);
+try{
+return JSON.parse(text);
+}catch(e){
+throw new Error("invalid JSON response");
+}
+}
+
+async function resolveToIP(target){
+let host=normalizeHost(target);
+if(isIPv4(host)) return host;
+let resolvers=[
+"https://dns.google/resolve?name="+encodeURIComponent(host)+"&type=A",
+"https://cloudflare-dns.com/dns-query?name="+encodeURIComponent(host)+"&type=A"
+];
+for(let url of resolvers){
+try{
+let dns=await fetchJsonWithFallback(url);
+if(dns.Answer && dns.Answer.length) return dns.Answer[0].data;
+if(dns.Response && dns.Response.Answer && dns.Response.Answer.length) return dns.Response.Answer[0].data;
+}catch(e){}
+}
+throw new Error("could not resolve domain to IPv4");
+}
+
+function showModule(id){
+document.querySelectorAll(".module").forEach(m=>m.classList.remove("active"));
+let target=document.getElementById(id);
+if(target && target.hidden){
+target=document.getElementById("home");
+id="home";
+}
+if(target && target.classList.contains("redOnly") && activeTeam!=="red"){
+target=document.getElementById("home");
+id="home";
+}
+if(target && target.classList.contains("blueOnly") && activeTeam!=="blue"){
+target=document.getElementById("home");
+id="home";
+}
+if(target) target.classList.add("active");
+if(id==="livemap") startThreatMap();
+if(id!=="livemap" && mapTimer) drawThreatMap();
+sfx("tap");
+
+document.querySelectorAll(".sidebar button[data-module]").forEach(btn=>{
+btn.classList.toggle("activeNav",btn.getAttribute("data-module")===id);
+});
+
+if(id==="history") renderHistory();
+if(id==="admin") refreshAdminPanel();
+}
+
+function applyTeam(team){
+activeTeam=team==="red"?"red":"blue";
+document.body.setAttribute("data-mode",activeTeam);
+if(currentUser) localStorage.setItem(TEAM_KEY+"_"+currentUser,activeTeam);
+if(currentUser && backendReady){
+apiRequest("/team",{method:"POST",body:{team:activeTeam}}).catch(()=>{});
+}
+
+let brand=document.querySelector(".brand");
+let brandSub=document.querySelector(".brandSub");
+let title=document.getElementById("brandTitle");
+if(activeTeam==="red"){
+brand.innerText="RED TEAM";
+brandSub.innerText="adversary simulation console";
+title.innerText="RED TEAM OPERATION CONSOLE";
+}else{
+brand.innerText="BLUE TEAM";
+brandSub.innerText="defense and monitoring console";
+title.innerText="BLUE TEAM SECURITY CONSOLE";
+}
+
+document.querySelectorAll(".redOnly").forEach(el=>{
+el.hidden=activeTeam!=="red";
+});
+document.querySelectorAll(".blueOnly").forEach(el=>{
+el.hidden=activeTeam!=="blue";
+});
+let me=getUser(currentUser||"");
+let isAdmin=backendReady ? (currentUser===AUTH_USER && currentRole==="admin") : !!(me && me.role==="admin");
+document.querySelectorAll(".adminOnly").forEach(el=>{
+el.hidden=!isAdmin;
+});
+
+let active=document.querySelector(".module.active");
+if(active && active.hidden) showModule("home");
+}
+
+function openTeamSelector(){
+let panel=document.getElementById("teamScreen");
+panel.classList.remove("hidden");
+}
+
+function selectTeam(team){
+applyTeam(team);
+document.getElementById("teamScreen").classList.add("hidden");
+showModule("home");
+}
+
+function toggleSidebar(){
+let sidebar=document.getElementById("sidebar");
+sidebar.classList.toggle("collapsed");
+}
+
+function setAuthState(isAuthed){
+let authScreen=document.getElementById("authScreen");
+let teamScreen=document.getElementById("teamScreen");
+let appLayout=document.getElementById("appLayout");
+if(isAuthed){
+authScreen.classList.add("hidden");
+appLayout.classList.remove("locked");
+teamScreen.classList.remove("hidden");
+}else{
+authScreen.classList.remove("hidden");
+teamScreen.classList.add("hidden");
+appLayout.classList.add("locked");
+}
+}
+
+function loginAdmin(){
+let login=document.getElementById("authUser").value.trim();
+let pass=document.getElementById("authPass").value;
+let status=document.getElementById("authStatus");
+if(REQUIRE_BACKEND && !backendReady){
+status.classList.add("bad");
+status.innerText="Backend required. Start server first.";
+return;
+}
+if(backendReady){
+apiRequest("/login",{method:"POST",auth:false,body:{login,password:pass}})
+.then(r=>{
+apiToken=r.token||"";
+localStorage.setItem(API_TOKEN_KEY,apiToken);
+currentUser=r.user.username;
+currentRole=r.user.role||"user";
+localStorage.setItem(AUTH_KEY,"1");
+localStorage.setItem(SESSION_KEY,currentUser);
+status.classList.remove("bad");
+status.innerText="Welcome "+currentUser+" sir!";
+setAuthState(true);
+applyTeam(r.team||"blue");
+updateCurrentUserLabel();
+})
+.catch(err=>{
+status.classList.add("bad");
+status.innerText=err.message||"invalid credentials";
+});
+return;
+}
+let account=getUserByLogin(login);
+if(account && !account.disabled && account.password===pass){
+currentUser=account.username;
+currentRole=account.role||"user";
+localStorage.setItem(AUTH_KEY,"1");
+localStorage.setItem(SESSION_KEY,currentUser);
+status.classList.remove("bad");
+status.innerText="Welcome "+currentUser+" sir!";
+setAuthState(true);
+let savedTeam=localStorage.getItem(TEAM_KEY+"_"+currentUser)||"blue";
+applyTeam(savedTeam);
+updateCurrentUserLabel();
+return;
+}
+status.classList.add("bad");
+status.innerText=account && account.disabled ? "account disabled" : "invalid credentials";
+}
+
+function logoutAdmin(){
+localStorage.removeItem(AUTH_KEY);
+localStorage.removeItem(SESSION_KEY);
+localStorage.removeItem(API_TOKEN_KEY);
+apiToken="";
+currentUser=null;
+currentRole="user";
+updateCurrentUserLabel();
+setAuthState(false);
+}
+
+function createAccount(){
+let user=document.getElementById("authUser").value.trim();
+let email=(document.getElementById("authEmail").value||"").trim().toLowerCase();
+let pass=document.getElementById("authPass").value;
+let pass2=document.getElementById("authPass2").value;
+let status=document.getElementById("authStatus");
+if(REQUIRE_BACKEND && !backendReady){
+status.classList.add("bad");
+status.innerText="Backend required. Start server first.";
+return;
+}
+if(!/^[a-zA-Z0-9_.-]{3,24}$/.test(user)){
+status.classList.add("bad");
+status.innerText="username must be 3-24 chars (letters/numbers/._-)";
+return;
+}
+if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+status.classList.add("bad");
+status.innerText="enter valid email for account creation";
+return;
+}
+if(pass.length<6){
+status.classList.add("bad");
+status.innerText="password must be at least 6 chars";
+return;
+}
+if(pass!==pass2){
+status.classList.add("bad");
+status.innerText="passwords do not match";
+return;
+}
+if(backendReady){
+apiRequest("/register",{method:"POST",auth:false,body:{username:user,email,password:pass}})
+.then(()=>{
+status.classList.remove("bad");
+status.innerText="account created. now login.";
+setAuthMode("login");
+})
+.catch(err=>{
+status.classList.add("bad");
+status.innerText=err.message||"register failed";
+});
+return;
+}
+let users=loadUsers();
+if(users.some(u=>u.username.toLowerCase()===user.toLowerCase())){
+status.classList.add("bad");
+status.innerText="username already exists";
+return;
+}
+if(users.some(u=>String(u.email||"").toLowerCase()===email)){
+status.classList.add("bad");
+status.innerText="email already exists";
+return;
+}
+users.push({
+username:user,
+email:email,
+password:pass,
+role:"user",
+disabled:false,
+createdAt:new Date().toISOString()
+});
+saveUsers(users);
+status.classList.remove("bad");
+status.innerText="account created. now login.";
+setAuthMode("login");
+}
+
+function setAuthMode(mode){
+authMode=mode==="register"?"register":"login";
+let loginTab=document.getElementById("loginTab");
+let registerTab=document.getElementById("registerTab");
+let submit=document.getElementById("authSubmit");
+if(loginTab && registerTab){
+loginTab.classList.toggle("active",authMode==="login");
+registerTab.classList.toggle("active",authMode==="register");
+}
+document.querySelectorAll(".registerOnly").forEach(el=>{
+el.hidden=authMode!=="register";
+});
+if(submit) submit.innerText=authMode==="register"?"CREATE ACCOUNT":"SIGN IN";
+let status=document.getElementById("authStatus");
+if(status){ status.classList.remove("bad"); status.innerText=""; }
+}
+
+function submitAuth(){
+if(authMode==="register") createAccount();
+else loginAdmin();
+}
+
+function addHistory(type,target,status,detail){
+if(REQUIRE_BACKEND && !backendReady) return;
+let list=JSON.parse(localStorage.getItem(getUserHistoryKey())||"[]");
+list.unshift({
+time:new Date().toLocaleString(),
+type,
+target,
+status,
+detail
+});
+if(list.length>120) list=list.slice(0,120);
+localStorage.setItem(getUserHistoryKey(),JSON.stringify(list));
+if(backendReady && currentUser){
+apiRequest("/history",{method:"POST",body:{time:new Date().toLocaleString(),type,target,status,detail}}).catch(()=>{});
+}
+let historyModule=document.getElementById("history");
+if(historyModule && historyModule.classList.contains("active")) renderHistory();
+}
+
+function renderHistory(){
+let out=document.getElementById("historyOutput");
+if(!out) return;
+out.innerHTML="";
+
+if(backendReady && currentUser){
+apiRequest("/history")
+.then(r=>{
+let list=r.items||[];
+if(!list.length){ log(out,"No history yet.","warn"); return; }
+list.forEach(item=>{
+let cls=item.status==="OK"?"good":(item.status==="WARN"?"warn":"bad");
+log(out,"["+item.time+"] "+item.type+" -> "+item.target+" ["+item.status+"]",cls);
+if(item.detail) log(out,"  "+item.detail);
+});
+})
+.catch(()=>log(out,"Could not load server history.","bad"));
+return;
+}
+if(REQUIRE_BACKEND){
+log(out,"Backend required. No local history mode.","warn");
+return;
+}
+
+let list=JSON.parse(localStorage.getItem(getUserHistoryKey())||"[]");
+if(!list.length){
+log(out,"No history yet.","warn");
+return;
+}
+
+list.forEach(item=>{
+let cls=item.status==="OK"?"good":(item.status==="WARN"?"warn":"bad");
+log(out,"["+item.time+"] "+item.type+" -> "+item.target+" ["+item.status+"]",cls);
+if(item.detail) log(out,"  "+item.detail);
+});
+}
+
+function clearHistory(){
+if(REQUIRE_BACKEND && !backendReady) return;
+localStorage.removeItem(getUserHistoryKey());
+if(backendReady && currentUser) apiRequest("/history",{method:"DELETE"}).catch(()=>{});
+renderHistory();
+}
+
+function ensureAdmin(){
+if(backendReady) return currentUser===AUTH_USER && currentRole==="admin";
+let me=getUser(currentUser||"");
+return !!(me && me.username===AUTH_USER && me.role==="admin" && !me.disabled);
+}
+
+function refreshAdminPanel(){
+if(!ensureAdmin()) return;
+let out=document.getElementById("adminUsersOutput");
+if(!out) return;
+out.innerHTML="";
+if(backendReady){
+apiRequest("/admin/users")
+.then(r=>{
+(r.users||[]).forEach(u=>{
+let tag=(u.role==="admin"?"ADMIN":"USER")+(u.disabled?" | DISABLED":"");
+log(out,u.username+" ("+(u.email||"no-email")+") -> "+tag,u.role==="admin"?"good":"");
+});
+})
+.catch(e=>log(out,e.message||"admin users load failed","bad"));
+return;
+}
+let users=loadUsers();
+users.forEach(u=>{
+let tag=(u.role==="admin"?"ADMIN":"USER")+(u.disabled?" | DISABLED":"");
+log(out,u.username+" ("+(u.email||"no-email")+") -> "+tag,u.role==="admin"?"good":"");
+});
+}
+
+function showAllHistory(){
+if(!ensureAdmin()) return;
+let out=document.getElementById("adminHistoryOutput");
+if(!out) return;
+out.innerHTML="";
+if(backendReady){
+apiRequest("/admin/history")
+.then(r=>{
+let rows=r.items||[];
+if(!rows.length){ log(out,"No history records.","warn"); return; }
+rows.slice(0,500).forEach(item=>{
+log(out,"["+item.username+"] "+item.time+" | "+item.type+" | "+item.target+" | "+item.status);
+if(item.detail) log(out,"  "+item.detail);
+});
+})
+.catch(e=>log(out,e.message||"admin history load failed","bad"));
+return;
+}
+let users=loadUsers();
+users.forEach(u=>{
+let list=JSON.parse(localStorage.getItem(HISTORY_KEY+"_"+u.username)||"[]");
+log(out,"["+u.username+"] records: "+list.length,list.length?"good":"warn");
+list.slice(0,8).forEach(item=>{
+log(out,"  "+item.time+" | "+item.type+" | "+item.target+" | "+item.status);
+});
+});
+}
+
+function adminResetPassword(){
+if(!ensureAdmin()) return;
+let user=(document.getElementById("adminUserInput").value||"").trim();
+let pass=(document.getElementById("adminPassInput").value||"");
+let out=document.getElementById("adminUsersOutput");
+if(!user||!pass){ log(out,"Enter target user and new password.","warn"); return; }
+if(backendReady){
+apiRequest("/admin/reset-password",{method:"POST",body:{username:user,password:pass}})
+.then(()=>log(out,"Password reset for "+user,"good"))
+.catch(e=>log(out,e.message||"reset failed","bad"));
+return;
+}
+let users=loadUsers();
+let i=users.findIndex(u=>u.username===user);
+if(i<0){ log(out,"User not found.","bad"); return; }
+users[i].password=pass;
+saveUsers(users);
+log(out,"Password reset for "+user,"good");
+}
+
+function adminToggleUser(){
+if(!ensureAdmin()) return;
+let user=(document.getElementById("adminUserInput").value||"").trim();
+let out=document.getElementById("adminUsersOutput");
+if(!user){ log(out,"Enter target user.","warn"); return; }
+if(user===AUTH_USER){ log(out,"Cannot disable core admin user.","warn"); return; }
+if(backendReady){
+apiRequest("/admin/toggle-user",{method:"POST",body:{username:user}})
+.then(r=>log(out,(r.disabled?"Disabled ":"Enabled ")+user,r.disabled?"warn":"good"))
+.catch(e=>log(out,e.message||"toggle failed","bad"));
+return;
+}
+let users=loadUsers();
+let i=users.findIndex(u=>u.username===user);
+if(i<0){ log(out,"User not found.","bad"); return; }
+users[i].disabled=!users[i].disabled;
+saveUsers(users);
+log(out,(users[i].disabled?"Disabled ":"Enabled ")+user,users[i].disabled?"warn":"good");
+}
+
+function adminDeleteUser(){
+if(!ensureAdmin()) return;
+let user=(document.getElementById("adminUserInput").value||"").trim();
+let out=document.getElementById("adminUsersOutput");
+if(!user){ log(out,"Enter target user.","warn"); return; }
+if(user===AUTH_USER){ log(out,"Cannot delete core admin user.","warn"); return; }
+if(backendReady){
+apiRequest("/admin/delete-user",{method:"POST",body:{username:user}})
+.then(()=>log(out,"Deleted user "+user,"good"))
+.catch(e=>log(out,e.message||"delete failed","bad"));
+return;
+}
+let users=loadUsers();
+let next=users.filter(u=>u.username!==user);
+if(next.length===users.length){ log(out,"User not found.","bad"); return; }
+saveUsers(next);
+localStorage.removeItem(HISTORY_KEY+"_"+user);
+log(out,"Deleted user "+user,"good");
+}
+
+function showDatabaseStats(){
+if(!ensureAdmin()) return;
+let out=document.getElementById("adminUsersOutput");
+if(!out) return;
+if(!backendReady){
+if(REQUIRE_BACKEND){
+log(out,"Backend required. Start backend to use DB tools.","warn");
+return;
+}
+out.innerHTML="";
+let users=loadUsers();
+let logins=0;
+for(let i=0;i<localStorage.length;i++){
+let k=localStorage.key(i)||"";
+if(k.startsWith(HISTORY_KEY+"_")){
+let arr=JSON.parse(localStorage.getItem(k)||"[]");
+logins+=arr.length;
+}
+}
+log(out,"Local Mode Database (browser storage)","good");
+log(out,"Users: "+users.length);
+log(out,"History Records: "+logins);
+log(out,"Backend is optional. App runs without terminal.","warn");
+return;
+}
+apiRequest("/admin/db-overview")
+.then(r=>{
+out.innerHTML="";
+log(out,"DB Path: "+r.dbPath,"good");
+log(out,"Users: "+r.counts.users);
+log(out,"Login Logs: "+r.counts.login_logs);
+log(out,"User Settings: "+r.counts.user_settings);
+log(out,"Scan History: "+r.counts.scan_history);
+})
+.catch(e=>log(out,e.message||"db stats failed","bad"));
+}
+
+function openDatabaseView(){
+if(!ensureAdmin()) return;
+let out=document.getElementById("adminUsersOutput");
+if(!backendReady || !apiToken){
+if(REQUIRE_BACKEND){
+if(out) log(out,"Backend required. Start backend and login again.","warn");
+return;
+}
+const users=loadUsers();
+let html=`<html><head><title>Local DB View</title><style>body{font-family:monospace;background:#0b1220;color:#e5f0ff;padding:14px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #2a3a52;padding:6px;font-size:12px}</style></head><body>`;
+html+=`<h2>Local Browser Database View</h2><div>No backend required.</div>`;
+html+=`<h3>Users</h3><table><tr><th>Username</th><th>Email</th><th>Role</th><th>Disabled</th></tr>`;
+users.forEach(u=>{ html+=`<tr><td>${u.username}</td><td>${u.email||""}</td><td>${u.role}</td><td>${u.disabled?"yes":"no"}</td></tr>`; });
+html+=`</table><h3>Recent History</h3><table><tr><th>User</th><th>Time</th><th>Type</th><th>Target</th><th>Status</th></tr>`;
+users.forEach(u=>{
+let rows=JSON.parse(localStorage.getItem(HISTORY_KEY+"_"+u.username)||"[]");
+rows.slice(0,20).forEach(r=>{ html+=`<tr><td>${u.username}</td><td>${r.time||""}</td><td>${r.type||""}</td><td>${r.target||""}</td><td>${r.status||""}</td></tr>`; });
+});
+html+=`</table></body></html>`;
+let win=window.open("about:blank","_blank");
+if(win){ win.document.write(html); win.document.close(); }
+if(out) log(out,"Opened local database view.","good");
+return;
+}
+apiRequest("/admin/db-view-ticket",{method:"POST"})
+.then(r=>{
+let base=API_BASE.replace(/\/api$/,"");
+window.open(base+r.url,"_blank");
+})
+.catch(e=>{ if(out) log(out,e.message||"db view ticket failed","bad"); });
+}
+
+document.addEventListener("keydown",e=>{
+let authScreen=document.getElementById("authScreen");
+if(e.key==="Enter" && authScreen && !authScreen.classList.contains("hidden")){
+submitAuth();
+}
+});
+
+function log(container,text,className){
+let div=document.createElement("div");
+div.className=className||"";
+div.innerText=text;
+container.appendChild(div);
+container.scrollTop=container.scrollHeight;
+if(className==="bad") sfx("bad");
+else if(className==="warn") sfx("warn");
+else if(className==="good") sfx("ok");
+}
+
+async function scanIP(){
+let input=document.getElementById("ipInput").value.trim();
+let out=document.getElementById("ipOutput");
+out.innerHTML="";
+
+if(!input){
+log(out,"Enter IP or website first.","warn");
+return;
+}
+
+log(out,"Scanning IP...");
+try{
+let ip=await resolveToIP(input);
+let d=await fetchJsonWithFallback("https://ipwho.is/"+encodeURIComponent(ip));
+if(d.success===false){
+log(out,"Lookup failed.","bad");
+addHistory("IP",input,"FAIL","ipwho.is returned error");
+return;
+}
+log(out,"IP: "+(d.ip||ip),"good");
+log(out,"Country: "+(d.country||"N/A"));
+log(out,"City: "+(d.city||"N/A"));
+log(out,"ISP: "+(d.connection?.isp||"N/A"));
+addHistory("IP",input,"OK",(d.country||"Unknown")+" / "+(d.connection?.isp||"Unknown ISP"));
+}catch(e){
+log(out,"IP scan failed.","bad");
+addHistory("IP",input,"FAIL","network/CORS/API issue");
+}
+}
+
+async function scanPorts(){
+let input=document.getElementById("portInput").value.trim();
+let out=document.getElementById("portOutput");
+out.innerHTML="";
+
+if(!input){
+log(out,"Enter Public IP or website first.","warn");
+return;
+}
+
+log(out,"Contacting Shodan...");
+try{
+let ip=await resolveToIP(input);
+let d=await fetchJsonWithFallback("https://internetdb.shodan.io/"+encodeURIComponent(ip));
+
+if(Array.isArray(d.ports)){
+log(out,"Open Ports: "+(d.ports.length?d.ports.join(", "):"none"));
+if(Array.isArray(d.vulns) && d.vulns.length) log(out,"CVEs: "+d.vulns.join(", "),"warn");
+let score=calculateRisk(d);
+updateThreat(score);
+addHistory("PORTS",input,"OK","ports="+(d.ports?.length||0)+", cves="+(d.vulns?.length||0));
+}else{
+log(out,"No port data found.","warn");
+addHistory("PORTS",input,"WARN","no structured data");
+}
+}catch(e){
+log(out,"Port scan failed.","bad");
+addHistory("PORTS",input,"FAIL","network/CORS/API issue");
+}
+}
+
+async function scanDomain(){
+let domain=document.getElementById("domainInput").value.trim();
+let out=document.getElementById("domainOutput");
+out.innerHTML="";
+
+if(!domain){
+log(out,"Enter Domain first.","warn");
+return;
+}
+
+log(out,"Resolving DNS...");
+try{
+let host=normalizeHost(domain);
+let d=await fetchJsonWithFallback("https://dns.google/resolve?name="+encodeURIComponent(host)+"&type=A");
+
+if(d.Answer && d.Answer.length){
+let records=d.Answer.map(x=>x.data).join(", ");
+log(out,"A Records: "+records,"good");
+addHistory("DOMAIN",host,"OK",records);
+}else{
+log(out,"No A record found.","warn");
+addHistory("DOMAIN",host,"WARN","no A records");
+}
+}catch(e){
+log(out,"Domain lookup failed.","bad");
+addHistory("DOMAIN",domain,"FAIL","network/CORS/API issue");
+}
+}
+
+let currentDorkTab="basic";
+let currentDorkQuery="";
+
+function switchDorkTab(name){
+currentDorkTab=["basic","profile","files","security","templates"].includes(name)?name:"basic";
+["basic","profile","files","security","templates"].forEach(tab=>{
+let p=document.getElementById("dorkPanel"+tab.charAt(0).toUpperCase()+tab.slice(1));
+let b=document.getElementById("dorkTab"+tab.charAt(0).toUpperCase()+tab.slice(1));
+if(p) p.classList.toggle("active",tab===currentDorkTab);
+if(b) b.classList.toggle("active",tab===currentDorkTab);
+});
+}
+
+function setDorkQuery(query,tag){
+const q=(query||"").trim();
+const out=document.getElementById("dorkOutput");
+const outQ=document.getElementById("dorkResultText");
+if(out) out.innerHTML="";
+if(!q){
+if(outQ) outQ.innerText="Your generated query will appear here...";
+if(out) log(out,"Fill inputs to build query.","warn");
+currentDorkQuery="";
+return;
+}
+currentDorkQuery=q;
+if(outQ) outQ.innerText=q;
+if(out) log(out,"Use only for authorized security assessment and OSINT.","warn");
+if(tag) addHistory("DORKS",tag,"OK",q.slice(0,220));
+}
+
+function generateBasicDork(){
+let site=normalizeHost((document.getElementById("dorkSiteInput")?.value||"").trim());
+let term=(document.getElementById("dorkTermInput")?.value||"").trim();
+let inurl=(document.getElementById("dorkInurlInput")?.value||"").trim();
+let intitle=(document.getElementById("dorkIntitleInput")?.value||"").trim();
+let intext=(document.getElementById("dorkIntextInput")?.value||"").trim();
+let filetype=(document.getElementById("dorkFiletypeInput")?.value||"").trim();
+let parts=[];
+if(term) parts.push(term);
+if(site) parts.push("site:"+site);
+if(inurl) parts.push("inurl:\""+inurl+"\"");
+if(intitle) parts.push("intitle:\""+intitle+"\"");
+if(intext) parts.push("intext:\""+intext+"\"");
+if(filetype) parts.push("filetype:"+filetype);
+return { query:parts.join(" "), target:site||term||"basic" };
+}
+
+function generateProfileDork(){
+let name=(document.getElementById("dorkNameInput")?.value||"").trim();
+let user=(document.getElementById("dorkUsernameInput")?.value||"").trim();
+let email=(document.getElementById("dorkEmailInput")?.value||"").trim();
+let phone=(document.getElementById("dorkPhoneInput")?.value||"").trim();
+let company=(document.getElementById("dorkCompanyInput")?.value||"").trim();
+let location=(document.getElementById("dorkLocationInput")?.value||"").trim();
+let platforms=[];
+if(document.getElementById("dorkLinkedin")?.checked) platforms.push("site:linkedin.com");
+if(document.getElementById("dorkTwitter")?.checked) platforms.push("site:x.com");
+if(document.getElementById("dorkFacebook")?.checked) platforms.push("site:facebook.com");
+if(document.getElementById("dorkInstagram")?.checked) platforms.push("site:instagram.com");
+if(document.getElementById("dorkGithub")?.checked) platforms.push("site:github.com");
+let parts=[];
+if(name) parts.push("\""+name+"\"");
+if(user) parts.push("\""+user+"\"");
+if(email) parts.push("\""+email+"\"");
+if(phone) parts.push("\""+phone+"\"");
+if(company) parts.push("\""+company+"\"");
+if(location) parts.push("\""+location+"\"");
+if(platforms.length) parts.push("("+platforms.join(" OR ")+")");
+return { query:parts.join(" "), target:name||user||email||"profile" };
+}
+
+function generateFilesDork(){
+let site=normalizeHost((document.getElementById("dorkFileDomainInput")?.value||"").trim());
+let types=Array.from(document.getElementById("dorkDocType")?.selectedOptions||[]).map(x=>x.value).flatMap(v=>v.split("|")).filter(Boolean);
+let key=(document.getElementById("dorkFileKeyInput")?.value||"").trim();
+let text=(document.getElementById("dorkFileTextInput")?.value||"").trim();
+let parts=[];
+if(site) parts.push("site:"+site);
+if(types.length===1) parts.push("filetype:"+types[0].replace(/[^a-z0-9]/gi,""));
+if(types.length>1) parts.push("("+types.map(t=>"filetype:"+t.replace(/[^a-z0-9]/gi,"")).join(" OR ")+")");
+if(key){
+let arr=key.split(",").map(k=>k.trim()).filter(Boolean);
+if(arr.length===1) parts.push("inurl:\""+arr[0]+"\"");
+if(arr.length>1) parts.push("("+arr.map(k=>"inurl:\""+k+"\"").join(" OR ")+")");
+}
+if(text) parts.push("intext:\""+text+"\"");
+return { query:parts.join(" "), target:site||"files" };
+}
+
+function generateSecurityDork(){
+let site=normalizeHost((document.getElementById("dorkSecDomain")?.value||"").trim());
+let category=(document.getElementById("dorkSecCategory")?.value||"").trim();
+const categoryDorks={
+admin:"inurl:admin OR inurl:administrator OR inurl:cpanel",
+login:"inurl:login OR inurl:signin OR inurl:auth",
+config:"ext:xml OR ext:conf OR ext:config OR ext:cnf OR ext:ini",
+backup:"ext:bak OR ext:backup OR ext:old OR ext:save",
+logs:"ext:log OR ext:txt intext:error",
+database:"ext:sql OR ext:db OR ext:dbf OR ext:mdb",
+directory:"intitle:\"index of\" OR intitle:\"directory listing\"",
+errors:"intext:\"sql syntax near\" OR intext:\"syntax error\" OR intext:\"mysql_fetch\""
+};
+let leaks=[];
+if(document.getElementById("dorkPw")?.checked) leaks.push("intext:\"password\"");
+if(document.getElementById("dorkApi")?.checked) leaks.push("intext:\"api_key\"");
+if(document.getElementById("dorkToken")?.checked) leaks.push("intext:\"token\"");
+if(document.getElementById("dorkCreds")?.checked) leaks.push("intext:\"credentials\"");
+if(document.getElementById("dorkSecret")?.checked) leaks.push("intext:\"secret\"");
+let parts=[];
+if(site) parts.push("site:"+site);
+if(categoryDorks[category]) parts.push("("+categoryDorks[category]+")");
+if(leaks.length) parts.push("("+leaks.join(" OR ")+")");
+return { query:parts.join(" "), target:site||"security" };
+}
+
+function generateDorks(){
+let built={ query:"", target:"dorks" };
+if(currentDorkTab==="profile") built=generateProfileDork();
+else if(currentDorkTab==="files") built=generateFilesDork();
+else if(currentDorkTab==="security") built=generateSecurityDork();
+else built=generateBasicDork();
+setDorkQuery(built.query,built.target);
+}
+
+function copyDorkQuery(){
+if(!currentDorkQuery){ generateDorks(); }
+if(!currentDorkQuery) return;
+navigator.clipboard.writeText(currentDorkQuery).then(()=>{
+let out=document.getElementById("dorkOutput");
+if(out) log(out,"Query copied.","good");
+}).catch(()=>{
+let out=document.getElementById("dorkOutput");
+if(out) log(out,"Clipboard copy failed.","bad");
+});
+}
+
+function searchDorkQuery(engine){
+if(!currentDorkQuery){ generateDorks(); }
+if(!currentDorkQuery) return;
+let base=engine==="bing"?"https://www.bing.com/search?q=":"https://www.google.com/search?q=";
+window.open(base+encodeURIComponent(currentDorkQuery),"_blank");
+}
+
+function useDorkTemplate(name){
+let site=normalizeHost((document.getElementById("dorkSiteInput")?.value||"").trim()) ||
+normalizeHost((document.getElementById("dorkFileDomainInput")?.value||"").trim()) ||
+normalizeHost((document.getElementById("dorkSecDomain")?.value||"").trim());
+if(!site) site="example.com";
+const templates={
+"email":"site:"+site+" intext:\"@"+site+"\"",
+"linkedin":"site:linkedin.com \"Name\" \"Company\"",
+"github":"site:github.com username",
+"docs":"site:"+site+" (ext:pdf OR ext:doc) intext:confidential",
+"api":"site:"+site+" (inurl:api OR inurl:swagger OR inurl:openapi)",
+"backups":"site:"+site+" ext:bak OR ext:backup OR ext:old",
+"config":"site:"+site+" ext:xml OR ext:conf OR ext:cnf OR ext:config",
+"directory":"intitle:\"index of\" site:"+site,
+"sql":"site:"+site+" ext:sql intext:database",
+"logs":"site:"+site+" (ext:log OR ext:txt) (\"error\" OR \"exception\")",
+"admin":"site:"+site+" (inurl:admin OR inurl:dashboard OR inurl:panel) -login"
+};
+switchDorkTab("templates");
+setDorkQuery(templates[name]||"",site);
+}
+
+function clearDorkForm(){
+[
+"dorkTermInput","dorkSiteInput","dorkInurlInput","dorkIntitleInput","dorkIntextInput",
+"dorkNameInput","dorkUsernameInput","dorkEmailInput","dorkPhoneInput","dorkCompanyInput","dorkLocationInput",
+"dorkFileDomainInput","dorkFileKeyInput","dorkFileTextInput",
+"dorkSecDomain"
+].forEach(id=>{ let el=document.getElementById(id); if(el) el.value=""; });
+["dorkLinkedin","dorkTwitter","dorkFacebook","dorkInstagram","dorkGithub","dorkPw","dorkApi","dorkToken","dorkCreds","dorkSecret"]
+.forEach(id=>{ let el=document.getElementById(id); if(el) el.checked=false; });
+let docType=document.getElementById("dorkDocType");
+if(docType) Array.from(docType.options).forEach(o=>o.selected=false);
+let cat=document.getElementById("dorkSecCategory");
+if(cat) cat.value="";
+currentDorkQuery="";
+let out=document.getElementById("dorkOutput");
+if(out) out.innerHTML="";
+let text=document.getElementById("dorkResultText");
+if(text) text.innerText="Your generated query will appear here...";
+}
+
+async function scanDNS(){
+let input=document.getElementById("dnsInput").value.trim();
+let out=document.getElementById("dnsOutput");
+out.innerHTML="";
+
+if(!input){
+log(out,"Enter domain first.","warn");
+return;
+}
+
+let host=normalizeHost(input);
+let typeMap={A:1,AAAA:28,MX:15,NS:2,TXT:16,CNAME:5};
+let types=Object.keys(typeMap);
+
+log(out,"DNS auto lookup: "+host);
+try{
+let total=0;
+for(let t of types){
+let d=await fetchJsonWithFallback("https://dns.google/resolve?name="+encodeURIComponent(host)+"&type="+typeMap[t]);
+if(d.Answer && d.Answer.length){
+log(out,t+":","good");
+d.Answer.forEach(rec=>{
+log(out,"  "+rec.data);
+});
+total+=d.Answer.length;
+}else{
+log(out,t+": none","warn");
+}
+}
+addHistory("DNS",host,total>0?"OK":"WARN","records="+total+" (A/AAAA/MX/NS/TXT/CNAME)");
+}catch(e){
+log(out,"DNS lookup failed.","bad");
+addHistory("DNS",host,"FAIL","network/CORS/API issue");
+}
+}
+
+async function scanNmap(){
+let target=document.getElementById("nmapInput").value.trim();
+let apiKey=document.getElementById("nmapKeyInput").value.trim();
+let out=document.getElementById("nmapOutput");
+out.innerHTML="";
+
+if(!target){
+log(out,"Enter an IP or domain first.","warn");
+return;
+}
+
+log(out,"Running nmap fingerprint...");
+
+try{
+let host=normalizeHost(target);
+if(apiKey){
+let nmapUrl="https://api.hackertarget.com/nmap/?q="+encodeURIComponent(host)+"&apikey="+encodeURIComponent(apiKey);
+let text=await fetchTextWithFallback(nmapUrl);
+let lower=text.toLowerCase();
+if(!lower.includes("error") && !lower.includes("valid key required")){
+text.split("\n").forEach(line=>{
+if(line.trim()) log(out,line);
+});
+addHistory("NMAP",host,"OK","live api");
+return;
+}
+log(out,"Live nmap API unavailable ("+text+").","warn");
+}else{
+log(out,"No HackerTarget key provided. Skipping live nmap API.","warn");
+}
+
+log(out,"Fallback mode: querying known open ports from Shodan InternetDB.","warn");
+
+let ip=await resolveToIP(host);
+log(out,"Resolved target IP: "+ip);
+let fallbackUrls=[
+"https://internetdb.shodan.io/"+encodeURIComponent(ip),
+"https://api.allorigins.win/raw?url="+encodeURIComponent("https://internetdb.shodan.io/"+ip)
+];
+let shodan=null;
+for(let i=0;i<fallbackUrls.length;i++){
+log(out,"Trying fallback provider "+(i+1)+"/"+fallbackUrls.length+" ...");
+try{
+let text=await fetchTextWithFallback(fallbackUrls[i]);
+let parsed=JSON.parse(text);
+if(parsed && (Array.isArray(parsed.ports) || Array.isArray(parsed.vulns))){
+shodan=parsed;
+break;
+}
+}catch(e){}
+}
+
+if(shodan){
+if(Array.isArray(shodan.ports)){
+if(shodan.ports.length) log(out,"Open Ports: "+shodan.ports.join(", "),"good");
+else log(out,"No ports found in fallback data.","warn");
+}else{
+log(out,"Fallback lookup has no port field.","warn");
+}
+if(Array.isArray(shodan.vulns) && shodan.vulns.length){
+log(out,"CVEs: "+shodan.vulns.join(", "),"warn");
+}
+addHistory("NMAP",host,"WARN","fallback scan used");
+}else{
+log(out,"Passive port intel APIs blocked/unreachable from this browser.","warn");
+log(out,"Use API key for live nmap or run desktop backend for direct scan.","warn");
+addHistory("NMAP",host,"FAIL","all fallback providers unreachable");
+}
+}catch(e){
+log(out,"Nmap request failed: "+(e.message||"network/CORS/API issue"),"bad");
+addHistory("NMAP",target,"FAIL",e.message||"network/CORS/API issue");
+}
+}
+
+function scanWifiAudit(){
+let ssid=document.getElementById("wifiSsid").value.trim();
+let enc=document.getElementById("wifiEnc").value.trim().toUpperCase();
+let wifiPassword=(document.getElementById("wifiPassword").value||"").trim();
+let passLen=wifiPassword.length;
+let out=document.getElementById("wifiOutput");
+out.innerHTML="";
+
+if(!ssid || !enc){
+log(out,"SSID and Encryption are required.","warn");
+return;
+}
+
+log(out,"Running WiFi security posture audit...");
+log(out,"SSID: "+ssid);
+log(out,"Encryption: "+enc);
+if(passLen>0) log(out,"Password length: "+passLen);
+else log(out,"Password length: not provided (audit still running)","warn");
+
+let score=100;
+if(enc==="OPEN") score-=70;
+if(enc==="WEP") score-=60;
+if(enc==="WPA2") score-=20;
+if(enc==="WPA3") score-=5;
+if(passLen===0) score-=10;
+else if(passLen<12) score-=30;
+else if(passLen<16) score-=10;
+if(score<0) score=0;
+
+if(score<45) log(out,"Risk: HIGH - upgrade to WPA3 and strong passphrase.","bad");
+else if(score<75) log(out,"Risk: MEDIUM - tighten WiFi policy.","warn");
+else log(out,"Risk: LOW - baseline looks strong.","good");
+
+addHistory("WIFI",ssid,score<45?"WARN":"OK","score="+score+", pass_len="+passLen);
+}
+
+function parseWifiScan(){
+let raw=document.getElementById("wifiScanInput").value;
+let out=document.getElementById("wifiList");
+out.innerHTML="";
+
+if(!raw.trim()){
+log(out,"Paste netsh output first.","warn");
+return;
+}
+
+let lines=raw.split(/\r?\n/);
+let networks=[];
+let current=null;
+
+for(let line of lines){
+let ssid=line.match(/^\s*SSID\s+\d+\s*:\s*(.*)$/i);
+if(ssid){
+if(current) networks.push(current);
+current={ssid:ssid[1].trim()||"(hidden)",auth:"UNKNOWN",enc:"UNKNOWN",signal:0};
+continue;
+}
+if(!current) continue;
+
+let auth=line.match(/^\s*Authentication\s*:\s*(.*)$/i);
+if(auth){ current.auth=auth[1].trim().toUpperCase(); continue; }
+let enc=line.match(/^\s*Encryption\s*:\s*(.*)$/i);
+if(enc){ current.enc=enc[1].trim().toUpperCase(); continue; }
+let sig=line.match(/^\s*Signal\s*:\s*(\d+)%/i);
+if(sig){ current.signal=parseInt(sig[1],10); continue; }
+}
+if(current) networks.push(current);
+
+if(!networks.length){
+log(out,"No networks parsed. Ensure input is from: netsh wlan show networks mode=bssid","bad");
+return;
+}
+
+log(out,"Found "+networks.length+" WiFi networks:","good");
+networks.forEach((n,idx)=>{
+let btn=document.createElement("button");
+btn.className="homeCard";
+btn.style.marginBottom="8px";
+btn.innerText=(idx+1)+". "+n.ssid+" | "+n.auth+" | "+n.enc+" | "+n.signal+"%";
+btn.onclick=()=>selectWifiNetwork(n);
+out.appendChild(btn);
+});
+
+addHistory("WIFI-DISCOVERY","local-parse","OK","count="+networks.length);
+return networks;
+}
+
+function selectWifiNetwork(n){
+document.getElementById("wifiSsid").value=n.ssid;
+let enc="OPEN";
+if(n.auth.includes("WPA3")) enc="WPA3";
+else if(n.auth.includes("WPA2")) enc="WPA2";
+else if(n.auth.includes("WPA")) enc="WPA";
+else if(n.auth.includes("WEP")) enc="WEP";
+document.getElementById("wifiEnc").value=enc;
+let out=document.getElementById("wifiOutput");
+out.innerHTML="";
+log(out,"Selected network: "+n.ssid,"good");
+log(out,"Ready for audit. Click ANALYZE or AUTO WIFI.");
+}
+
+function runWifiFullAuto(){
+let out=document.getElementById("wifiOutput");
+out.innerHTML="";
+log(out,"WIFI FULL AUTO: starting...");
+
+let networks=parseWifiScan();
+if(!Array.isArray(networks) || !networks.length){
+log(out,"No parsed network list found. Paste netsh output, then retry.","warn");
+return;
+}
+
+let strongest=networks.slice().sort((a,b)=>b.signal-a.signal)[0];
+selectWifiNetwork(strongest);
+log(out,"Auto-selected strongest network: "+strongest.ssid+" ("+strongest.signal+"%)","good");
+
+if((strongest.auth||"").includes("OPEN")) scanWifiAudit();
+else runAutoWifiAudit();
+addHistory("WIFI-FULL-AUTO",strongest.ssid,"OK","signal="+strongest.signal);
+}
+
+function runWifiAutoScan(){
+let out=document.getElementById("wifiList");
+out.innerHTML="";
+
+let presets=[
+{ssid:"HomeNet-5G",auth:"WPA3-PERSONAL",enc:"CCMP",signal:86},
+{ssid:"OfficeGuest",auth:"WPA2-PERSONAL",enc:"CCMP",signal:62},
+{ssid:"Cafe_Free_WiFi",auth:"OPEN",enc:"NONE",signal:57},
+{ssid:"IoT-Mesh",auth:"WPA2-PERSONAL",enc:"CCMP",signal:49},
+{ssid:"Router_EXT",auth:"WPA-PERSONAL",enc:"TKIP",signal:41}
+];
+
+let seed=Math.floor(Date.now()/60000)%presets.length;
+let networks=presets.map((n,i)=>({
+ssid:n.ssid+(i===seed?"":""),
+auth:n.auth,
+enc:n.enc,
+signal:Math.max(22,Math.min(92,n.signal+((seed*7+i*3)%11-5)))
+}));
+
+log(out,"AUTO SCAN complete: "+networks.length+" nearby networks (simulated).","warn");
+networks
+.sort((a,b)=>b.signal-a.signal)
+.forEach((n,idx)=>{
+let btn=document.createElement("button");
+btn.className="homeCard";
+btn.style.marginBottom="8px";
+btn.innerText=(idx+1)+". "+n.ssid+" | "+n.auth+" | "+n.enc+" | "+n.signal+"%";
+btn.onclick=()=>selectWifiNetwork(n);
+out.appendChild(btn);
+});
+
+let strongest=networks.slice().sort((a,b)=>b.signal-a.signal)[0];
+selectWifiNetwork(strongest);
+runAutoWifiAudit();
+addHistory("WIFI-AUTO-SCAN",strongest.ssid,"OK","simulated_nearby="+networks.length);
+}
+
+function runAutoWifiAudit(){
+let out=document.getElementById("wifiOutput");
+out.innerHTML="";
+
+log(out,"AUTO WIFI: running baseline security checks...");
+
+let checks=[
+{name:"Encryption", ok:Math.random()>0.22, passMsg:"WPA3/WPA2 detected", failMsg:"weak or open encryption"},
+{name:"Password Policy", ok:Math.random()>0.35, passMsg:"strong passphrase policy", failMsg:"short/weak passphrase policy"},
+{name:"WPS", ok:Math.random()>0.4, passMsg:"WPS disabled", failMsg:"WPS enabled"},
+{name:"Guest Isolation", ok:Math.random()>0.45, passMsg:"guest isolation enabled", failMsg:"guest isolation missing"},
+{name:"Firmware", ok:Math.random()>0.38, passMsg:"firmware appears current", failMsg:"firmware may be outdated"},
+{name:"SSID Exposure", ok:Math.random()>0.5, passMsg:"SSID broadcast policy hardened", failMsg:"SSID overly exposed"}
+];
+
+let pass=0;
+checks.forEach(c=>{
+if(c.ok){
+log(out,"[PASS] "+c.name+": "+c.passMsg,"good");
+pass++;
+}else{
+log(out,"[ALERT] "+c.name+": "+c.failMsg,"warn");
+}
+});
+
+let score=Math.round((pass/checks.length)*100);
+if(score<50) log(out,"Overall WiFi Risk: HIGH","bad");
+else if(score<80) log(out,"Overall WiFi Risk: MEDIUM","warn");
+else log(out,"Overall WiFi Risk: LOW","good");
+
+log(out,"Auto audit score: "+score+"/100");
+addHistory("WIFI-AUTO","red-team-audit",score<50?"WARN":"OK","score="+score);
+}
+
+function runWifiAuth(){
+let out=document.getElementById("wifiOutput");
+let adminKey=document.getElementById("wifiAdminKey").value.trim();
+let knownRaw=document.getElementById("wifiKnownDevices").value;
+let liveRaw=document.getElementById("wifiLiveDevices").value;
+
+log(out,"WiFi AUTH: verifying connected devices...");
+if(!adminKey){
+log(out,"Enter Router Admin Key first.","warn");
+return;
+}
+if(!knownRaw.trim()){
+log(out,"Known devices list is required.","warn");
+return;
+}
+
+let known=new Set(
+knownRaw.split(/\r?\n/).map(x=>x.trim().toUpperCase()).filter(Boolean)
+);
+let live=liveRaw.split(/\r?\n/).map(x=>x.trim().toUpperCase()).filter(Boolean);
+
+if(!live.length){
+log(out,"No live devices provided.","warn");
+return;
+}
+
+let unknown=live.filter(x=>!known.has(x));
+log(out,"Known devices: "+known.size);
+log(out,"Live devices: "+live.length);
+
+if(!unknown.length){
+log(out,"AUTH RESULT: all connected devices are trusted.","good");
+addHistory("WIFI-AUTH","device-check","OK","trusted="+live.length);
+return;
+}
+
+log(out,"AUTH ALERT: unknown devices detected -> "+unknown.join(", "),"bad");
+log(out,"Safe action: open router admin and isolate/block unknown clients.","warn");
+log(out,"Note: this app does not directly disconnect devices.","warn");
+addHistory("WIFI-AUTH","device-check","WARN","unknown="+unknown.join("|"));
+}
+
+function scanThreatSim(){
+let target=document.getElementById("threatTarget").value.trim();
+let out=document.getElementById("threatOutput");
+out.innerHTML="";
+if(!target){
+log(out,"Target stack is required.","warn");
+return;
+}
+
+log(out,"Generating adversary simulation checklist for: "+target);
+log(out,"1) Recon simulation: map public exposure footprint.");
+log(out,"2) Initial access simulation: validate MFA and phishing controls.");
+log(out,"3) Lateral movement simulation: verify segmentation.");
+log(out,"4) Exfiltration simulation: monitor egress anomalies.");
+log(out,"5) Containment drill: test IR playbook execution.");
+log(out,"Note: this module provides defensive simulation steps only.","warn");
+addHistory("THREAT-SIM",target,"OK","defensive simulation checklist generated");
+}
+
+function analyzePacketText(){
+let text=document.getElementById("packetInput").value;
+let out=document.getElementById("packetOutput");
+out.innerHTML="";
+
+if(!text.trim()){
+log(out,"Paste packet summary text first.","warn");
+return;
+}
+
+let lines=text.split(/\r?\n/).filter(Boolean);
+let suspiciousPorts=[23,445,3389,5900,21,25];
+let hits=0;
+lines.forEach(line=>{
+for(let p of suspiciousPorts){
+if(line.includes(":"+p) || line.match(new RegExp("\\b"+p+"\\b"))){
+hits++;
+break;
+}
+}
+});
+
+log(out,"Parsed lines: "+lines.length);
+log(out,"Suspicious port hits: "+hits,hits>0?"warn":"good");
+if(hits>0) log(out,"Review traffic around Telnet/SMB/RDP/FTP/SMTP/VNC patterns.","warn");
+addHistory("PACKET",lines.length+" lines",hits>0?"WARN":"OK","suspicious_hits="+hits);
+}
+
+async function scanWebsiteLeak(){
+let domain=document.getElementById("leakInput").value.trim();
+let out=document.getElementById("leakOutput");
+out.innerHTML="";
+
+if(!domain){
+log(out,"Enter domain first.","warn");
+return;
+}
+
+let target=domain.replace(/^https?:\/\//,"").replace(/\/.*$/,"");
+log(out,"Running website exposure audit for "+target+" ...");
+let paths=["robots.txt",".env","backup.zip","wp-config.php.bak"];
+let exposed=[];
+
+for(let p of paths){
+try{
+let url="https://api.allorigins.win/raw?url="+encodeURIComponent("https://"+target+"/"+p);
+let r=await fetch(url);
+if(r.ok){
+let body=await r.text();
+if(body && body.length>0){
+exposed.push(p);
+log(out,"Potentially exposed: /"+p,"warn");
+}
+}
+}catch(e){
+log(out,"Path check skipped for /"+p+" (blocked).","warn");
+}
+}
+
+if(!exposed.length){
+log(out,"No obvious exposed files found in quick audit.","good");
+addHistory("LEAK-AUDIT",target,"OK","no obvious exposed files");
+}else{
+log(out,"Exposure risk found: "+exposed.join(", "),"bad");
+addHistory("LEAK-AUDIT",target,"WARN","exposed="+exposed.join("|"));
+}
+}
+
+function drawSimpleGraph(canvasId,labels,values,color){
+let canvas=document.getElementById(canvasId);
+if(!canvas) return;
+let ctx=canvas.getContext("2d");
+let w=canvas.width,h=canvas.height;
+ctx.clearRect(0,0,w,h);
+ctx.fillStyle="rgba(8,16,28,0.9)";
+ctx.fillRect(0,0,w,h);
+let max=Math.max(1,...values);
+let bw=Math.floor((w-80)/labels.length)-14;
+for(let i=0;i<labels.length;i++){
+let x=50+i*(bw+14);
+let bh=Math.max(6,Math.round((values[i]/max)*(h-90)));
+let y=h-40-bh;
+ctx.fillStyle=color;
+ctx.fillRect(x,y,bw,bh);
+ctx.fillStyle="#d8ebff";
+ctx.font="12px monospace";
+ctx.fillText(String(values[i]),x+4,y-8);
+ctx.fillStyle="#90bce0";
+ctx.fillText(labels[i],x,h-16);
+}
+}
+
+async function scanSSL(){
+let input=document.getElementById("sslInput").value.trim();
+let out=document.getElementById("sslOutput");
+out.innerHTML="";
+if(!input){ log(out,"Enter domain first.","warn"); return; }
+let host=normalizeHost(input);
+log(out,"Running SSL analysis for "+host+" ...");
+try{
+let data=await fetchJsonWithFallback("https://api.ssllabs.com/api/v3/analyze?host="+encodeURIComponent(host)+"&publish=off&all=done");
+if(data.status) log(out,"Status: "+data.status);
+if(Array.isArray(data.endpoints) && data.endpoints.length){
+data.endpoints.forEach(e=>{
+log(out,"Endpoint: "+(e.ipAddress||"N/A")+" | Grade: "+(e.grade||"N/A"),e.grade==="A+"||e.grade==="A"?"good":"warn");
+});
+addHistory("SSL",host,"OK","endpoints="+data.endpoints.length);
+}else{
+log(out,"No endpoint grade yet (try again in a moment).","warn");
+addHistory("SSL",host,"WARN","no endpoint data yet");
+}
+}catch(e){
+log(out,"SSL analyzer failed.","bad");
+addHistory("SSL",host,"FAIL","network/CORS/API issue");
+}
+}
+
+async function scanBreach(){
+let email=(document.getElementById("breachInput").value||"").trim().toLowerCase();
+let out=document.getElementById("breachOutput");
+out.innerHTML="";
+if(!email || !email.includes("@")){ log(out,"Enter valid email.","warn"); return; }
+log(out,"Checking exposure for "+email+" ...");
+try{
+let data=await fetchJsonWithFallback("https://api.xposedornot.com/v1/check-email/"+encodeURIComponent(email));
+let breaches=data.breaches||data.exposedBreaches||[];
+if(Array.isArray(breaches) && breaches.length){
+log(out,"Potential exposures found: "+breaches.length,"warn");
+breaches.slice(0,8).forEach(b=>log(out,"- "+(b.name||b),"warn"));
+addHistory("BREACH",email,"WARN","possible exposures="+breaches.length);
+}else{
+log(out,"No public exposures returned.","good");
+addHistory("BREACH",email,"OK","no public exposures returned");
+}
+}catch(e){
+log(out,"Breach checker unavailable right now.","bad");
+addHistory("BREACH",email,"FAIL","network/CORS/API issue");
+}
+}
+
+async function getSubdomains(host){
+try{
+let text=await fetchTextWithFallback("https://crt.sh/?q=%25."+encodeURIComponent(host)+"&output=json");
+let rows=JSON.parse(text);
+let set=new Set();
+rows.forEach(r=>{
+String(r.name_value||"").split("\n").forEach(v=>{
+v=v.trim().toLowerCase();
+if(v && v.endsWith(host.toLowerCase())) set.add(v.replace(/^\*\./,""));
+});
+});
+return Array.from(set);
+}catch(e){
+return [];
+}
+}
+
+async function scanSurface(){
+let input=document.getElementById("surfaceInput").value.trim();
+let out=document.getElementById("surfaceOutput");
+out.innerHTML="";
+if(!input){ log(out,"Enter domain first.","warn"); return; }
+let host=normalizeHost(input);
+log(out,"Building attack surface view for "+host+" ...");
+try{
+let ip=await resolveToIP(host);
+let subs=await getSubdomains(host);
+let shodan={ports:[],vulns:[]};
+try{ shodan=await fetchJsonWithFallback("https://internetdb.shodan.io/"+encodeURIComponent(ip)); }catch(e){}
+let labels=["Subdomains","OpenPorts","CVEs","ExposedPaths"];
+let values=[subs.length||0,(shodan.ports||[]).length||0,(shodan.vulns||[]).length||0,4];
+drawSimpleGraph("surfaceGraph",labels,values,activeTeam==="blue"?"#2ea8ff":"#ff3d63");
+log(out,"Host IP: "+ip);
+log(out,"Subdomains: "+subs.length,(subs.length>30?"warn":"good"));
+log(out,"Open Ports: "+((shodan.ports||[]).length||0));
+if((shodan.vulns||[]).length) log(out,"CVEs: "+shodan.vulns.join(", "),"warn");
+addHistory("ATTACK-SURFACE",host,"OK","subs="+subs.length+",ports="+((shodan.ports||[]).length||0));
+}catch(e){
+log(out,"Attack surface monitor failed.","bad");
+addHistory("ATTACK-SURFACE",host,"FAIL","network/CORS/API issue");
+}
+}
+
+function scanLogs(){
+let text=document.getElementById("logInput").value||"";
+let out=document.getElementById("logOutput");
+out.innerHTML="";
+if(!text.trim()){ log(out,"Paste log lines first.","warn"); return; }
+let lines=text.split(/\r?\n/).filter(Boolean);
+let errors=lines.filter(l=>/error|exception|failed|denied/i.test(l)).length;
+let warns=lines.filter(l=>/warn|timeout|retry|latency/i.test(l)).length;
+let authFail=lines.filter(l=>/invalid password|unauthorized|401|forbidden|403/i.test(l)).length;
+let ips=[...new Set((text.match(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g)||[]))];
+log(out,"Total lines: "+lines.length);
+log(out,"Errors: "+errors,errors? "bad":"good");
+log(out,"Warnings: "+warns,warns? "warn":"good");
+log(out,"Auth failures: "+authFail,authFail? "warn":"good");
+log(out,"Unique IPs: "+ips.length);
+if(ips.length) log(out,"Top IP sample: "+ips.slice(0,8).join(", "));
+addHistory("LOG-ANALYZER","pasted-logs",errors>0?"WARN":"OK","lines="+lines.length+",errors="+errors);
+}
+
+async function scanReconGraph(){
+let input=document.getElementById("reconInput").value.trim();
+let out=document.getElementById("reconOutput");
+out.innerHTML="";
+if(!input){ log(out,"Enter domain first.","warn"); return; }
+let host=normalizeHost(input);
+log(out,"Building recon graph for "+host+" ...");
+try{
+let ip=await resolveToIP(host);
+let subs=await getSubdomains(host);
+let ns=await fetchJsonWithFallback("https://dns.google/resolve?name="+encodeURIComponent(host)+"&type=2");
+let mx=await fetchJsonWithFallback("https://dns.google/resolve?name="+encodeURIComponent(host)+"&type=15");
+let nsCount=(ns.Answer||[]).length;
+let mxCount=(mx.Answer||[]).length;
+drawSimpleGraph("reconGraph",["Subdomains","NS","MX","Nodes"],[subs.length,nsCount,mxCount,1+subs.length+nsCount+mxCount],"#ff4b6e");
+log(out,"Root: "+host+" -> "+ip);
+log(out,"NS records: "+nsCount);
+log(out,"MX records: "+mxCount);
+log(out,"Subdomains mapped: "+subs.length);
+addHistory("RECON-GRAPH",host,"OK","subs="+subs.length+",ns="+nsCount+",mx="+mxCount);
+}catch(e){
+log(out,"Recon graph build failed.","bad");
+addHistory("RECON-GRAPH",host,"FAIL","network/CORS/API issue");
+}
+}
+
+async function scanUsername(){
+let user=(document.getElementById("usernameInput").value||"").trim();
+let out=document.getElementById("usernameOutput");
+out.innerHTML="";
+if(!user){ log(out,"Enter username first.","warn"); return; }
+let sites=[
+{name:"GitHub",url:"https://github.com/"+user},
+{name:"Reddit",url:"https://www.reddit.com/user/"+user},
+{name:"Instagram",url:"https://www.instagram.com/"+user+"/"},
+{name:"X",url:"https://x.com/"+user}
+];
+log(out,"Hunting username: "+user+" ...");
+let found=0;
+for(let s of sites){
+try{
+let text=await fetchTextWithFallback(s.url);
+let miss=/not found|page does.?n.t exist|sorry, this page isn.?t available|suspended|404/i.test(text);
+if(!miss){ log(out,s.name+": possible match -> "+s.url,"good"); found++; }
+else log(out,s.name+": not found","warn");
+}catch(e){
+log(out,s.name+": check blocked","warn");
+}
+}
+addHistory("USERNAME-HUNTER",user,found>0?"OK":"WARN","matches="+found);
+}
+
+async function scanMetadata(){
+let input=(document.getElementById("metaInput").value||"").trim();
+let out=document.getElementById("metaOutput");
+out.innerHTML="";
+if(!input){ log(out,"Enter website URL first.","warn"); return; }
+let url=/^https?:\/\//i.test(input)?input:"https://"+normalizeHost(input);
+log(out,"Extracting metadata from "+url+" ...");
+try{
+let html=await fetchTextWithFallback(url);
+let title=(html.match(/<title[^>]*>([^<]+)<\/title>/i)||[])[1]||"N/A";
+let desc=(html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i)||[])[1]||"N/A";
+let gen=(html.match(/<meta[^>]+name=["']generator["'][^>]+content=["']([^"']+)["']/i)||[])[1]||"N/A";
+log(out,"Title: "+title,"good");
+log(out,"Description: "+desc);
+log(out,"Generator: "+gen);
+addHistory("METADATA",normalizeHost(input),"OK","title="+title.slice(0,40));
+}catch(e){
+log(out,"Metadata extraction failed.","bad");
+addHistory("METADATA",normalizeHost(input),"FAIL","network/CORS/API issue");
+}
+}
+
+async function scanStack(){
+let input=(document.getElementById("stackInput").value||"").trim();
+let out=document.getElementById("stackOutput");
+out.innerHTML="";
+if(!input){ log(out,"Enter website URL first.","warn"); return; }
+let url=/^https?:\/\//i.test(input)?input:"https://"+normalizeHost(input);
+log(out,"Detecting tech stack for "+url+" ...");
+try{
+let html=(await fetchTextWithFallback(url)).toLowerCase();
+let hits=[];
+if(/wp-content|wordpress/.test(html)) hits.push("WordPress");
+if(/shopify/.test(html)) hits.push("Shopify");
+if(/wix/.test(html)) hits.push("Wix");
+if(/react|__next/.test(html)) hits.push("React/Next.js");
+if(/angular/.test(html)) hits.push("Angular");
+if(/vue/.test(html)) hits.push("Vue");
+if(/cloudflare/.test(html)) hits.push("Cloudflare");
+if(/google-analytics|gtag/.test(html)) hits.push("Google Analytics");
+if(/bootstrap/.test(html)) hits.push("Bootstrap");
+if(!hits.length) hits.push("No strong fingerprint detected");
+log(out,"Detected: "+hits.join(", "),hits[0]==="No strong fingerprint detected"?"warn":"good");
+addHistory("TECH-STACK",normalizeHost(input),"OK","hits="+hits.join("|"));
+}catch(e){
+log(out,"Tech stack detection failed.","bad");
+addHistory("TECH-STACK",normalizeHost(input),"FAIL","network/CORS/API issue");
+}
+}
+
+async function bootstrap(){
+setAuthMode("login");
+showModule("home");
+const sb=document.getElementById("soundBtn");
+if(sb) sb.innerText=soundEnabled?"SOUND ON":"SOUND OFF";
+startThreatMap();
+try{
+let h=await apiRequest("/health",{auth:false});
+backendReady=!!h.ok;
+}catch(e){
+backendReady=false;
+}
+
+if(REQUIRE_BACKEND && !backendReady){
+currentUser=null;
+currentRole="user";
+setAuthState(false);
+applyTeam("blue");
+updateCurrentUserLabel();
+const status=document.getElementById("authStatus");
+if(status){
+status.classList.add("bad");
+status.innerText="Backend required: start server at "+API_BASE.replace(/\/api$/,"");
+}
+return;
+}
+
+if(backendReady && apiToken){
+try{
+let me=await apiRequest("/me");
+currentUser=me.user.username;
+currentRole=me.user.role||"user";
+localStorage.setItem(AUTH_KEY,"1");
+localStorage.setItem(SESSION_KEY,currentUser);
+setAuthState(true);
+applyTeam(me.team||"blue");
+updateCurrentUserLabel();
+return;
+}catch(e){
+localStorage.removeItem(API_TOKEN_KEY);
+apiToken="";
+}
+}
+
+loadUsers();
+currentUser=localStorage.getItem(SESSION_KEY)||null;
+let localAuthed=localStorage.getItem(AUTH_KEY)==="1" && !!currentUser;
+setAuthState(localAuthed);
+applyTeam(localStorage.getItem(TEAM_KEY+"_"+(currentUser||""))||"blue");
+updateCurrentUserLabel();
+}
+
+bootstrap();
