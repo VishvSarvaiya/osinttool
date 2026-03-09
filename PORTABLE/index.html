@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Security Operations Console</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="authScreen" class="authScreen">
+  <div class="authCard">
+    <h1>ROOT ACCESS</h1>
+    <p>authenticate to open security operations console</p>
+    <div class="authTabs">
+      <button id="loginTab" class="authTab active" onclick="setAuthMode('login')">SIGN IN</button>
+      <button id="registerTab" class="authTab" onclick="setAuthMode('register')">REGISTER</button>
+    </div>
+    <input id="authUser" placeholder="Username or Email *">
+    <input id="authEmail" class="registerOnly" hidden placeholder="Email *">
+    <input id="authPass" type="password" placeholder="Password *">
+    <input id="authPass2" class="registerOnly" hidden type="password" placeholder="Confirm Password *">
+    <button id="authSubmit" onclick="submitAuth()">SIGN IN</button>
+    <div id="authStatus" class="authStatus"></div>
+  </div>
+</div>
+
+<div id="teamScreen" class="teamScreen hidden">
+  <div class="teamCard">
+    <h2>Select Operation Mode</h2>
+    <p>choose your mission profile</p>
+    <div class="teamGrid">
+      <button class="teamChoice blueChoice" onclick="selectTeam('blue')">
+        <span>BLUE TEAM</span>
+        <small>defense, monitoring, incident response</small>
+      </button>
+      <button class="teamChoice redChoice" onclick="selectTeam('red')">
+        <span>RED TEAM</span>
+        <small>adversary emulation (safe simulation)</small>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div id="appLayout" class="layout locked">
+  <div id="sidebar" class="sidebar">
+    <h2 class="brand">RED TEAM</h2>
+    <div class="brandSub">offensive osint console</div>
+    <button data-module="home" onclick="showModule('home')">Home</button>
+    <button data-module="dashboard" class="blueOnly" onclick="showModule('dashboard')">Dashboard</button>
+    <button data-module="ip" class="blueOnly" onclick="showModule('ip')">IP Intel</button>
+    <button data-module="ports" class="blueOnly" onclick="showModule('ports')">Port Scan</button>
+    <button data-module="nmap" class="blueOnly" onclick="showModule('nmap')">Nmap Scan</button>
+    <button data-module="dorks" class="blueOnly" onclick="showModule('dorks')">Google Dork Helper</button>
+    <button data-module="domain" class="blueOnly" onclick="showModule('domain')">Domain Lookup</button>
+    <button data-module="dns" class="blueOnly" onclick="showModule('dns')">DNS Lookup</button>
+    <button data-module="ssl" class="blueOnly" onclick="showModule('ssl')">SSL Analyzer</button>
+    <button data-module="breach" class="blueOnly" onclick="showModule('breach')">Breach Checker</button>
+    <button data-module="surface" class="blueOnly" onclick="showModule('surface')">Attack Surface Monitor</button>
+    <button data-module="logs" class="blueOnly" onclick="showModule('logs')">Log Analyzer</button>
+    <button data-module="livemap" class="blueOnly" onclick="showModule('livemap')">Live Threat Map</button>
+    <button data-module="dashboard" class="blueOnly" onclick="showModule('dashboard')">Threat Meter</button>
+    <button data-module="wifi" class="redOnly" onclick="showModule('wifi')">WiFi Audit</button>
+    <button data-module="packet" class="redOnly" onclick="showModule('packet')">Packet Analyzer</button>
+    <button data-module="threat" class="redOnly" onclick="showModule('threat')">Threat Simulator</button>
+    <button data-module="leak" class="redOnly" onclick="showModule('leak')">Website Leak Check</button>
+    <button data-module="recon" class="redOnly" onclick="showModule('recon')">Recon Graph Engine</button>
+    <button data-module="username" class="redOnly" onclick="showModule('username')">Username Hunter</button>
+    <button data-module="meta" class="redOnly" onclick="showModule('meta')">Metadata Extractor</button>
+    <button data-module="stack" class="redOnly" onclick="showModule('stack')">Tech Stack Detector</button>
+    <button data-module="history" class="blueOnly" onclick="showModule('history')">Scan History</button>
+    <button data-module="history" class="redOnly" onclick="showModule('history')">History</button>
+    <button data-module="admin" class="adminOnly" onclick="showModule('admin')">Admin Panel</button>
+  </div>
+
+  <div class="main">
+    <div class="topbar">
+      <span id="brandTitle">OSINT RED TEAM PRO</span>
+      <div class="topRight">
+        <span id="currentUserLabel" class="clock"></span>
+        <button class="topBtn" onclick="toggleSound()" id="soundBtn">SOUND ON</button>
+        <button class="topBtn" onclick="openTeamSelector()">TEAM</button>
+        <button class="topBtn" onclick="toggleSidebar()">MENU</button>
+        <button class="logoutBtn" onclick="logoutAdmin()">LOGOUT</button>
+      </div>
+    </div>
+
+    <div id="home" class="module active">
+      <h3>Home</h3>
+      <div class="homeGrid">
+        <button class="homeCard blueOnly" onclick="showModule('ip')">IP Intel</button>
+        <button class="homeCard blueOnly" onclick="showModule('ports')">Port Scan</button>
+        <button class="homeCard blueOnly" onclick="showModule('nmap')">Nmap Scan</button>
+        <button class="homeCard blueOnly" onclick="showModule('dorks')">Google Dork Helper</button>
+        <button class="homeCard blueOnly" onclick="showModule('domain')">Domain Lookup</button>
+        <button class="homeCard blueOnly" onclick="showModule('dns')">DNS Lookup</button>
+        <button class="homeCard blueOnly" onclick="showModule('ssl')">SSL Analyzer</button>
+        <button class="homeCard blueOnly" onclick="showModule('breach')">Breach Checker</button>
+        <button class="homeCard blueOnly" onclick="showModule('surface')">Attack Surface Monitor</button>
+        <button class="homeCard blueOnly" onclick="showModule('logs')">Log Analyzer</button>
+        <button class="homeCard blueOnly" onclick="showModule('livemap')">Live Threat Map</button>
+        <button class="homeCard redOnly" onclick="showModule('wifi')">WiFi Audit</button>
+        <button class="homeCard redOnly" onclick="showModule('packet')">Packet Analyzer</button>
+        <button class="homeCard redOnly" onclick="showModule('threat')">Threat Simulator</button>
+        <button class="homeCard redOnly" onclick="showModule('leak')">Website Leak Check</button>
+        <button class="homeCard redOnly" onclick="showModule('recon')">Recon Graph Engine</button>
+        <button class="homeCard redOnly" onclick="showModule('username')">Username Hunter</button>
+        <button class="homeCard redOnly" onclick="showModule('meta')">Metadata Extractor</button>
+        <button class="homeCard redOnly" onclick="showModule('stack')">Tech Stack Detector</button>
+        <button class="homeCard blueOnly" onclick="showModule('dashboard')">Threat Meter</button>
+        <button class="homeCard blueOnly" onclick="showModule('history')">Scan History</button>
+        <button class="homeCard redOnly" onclick="showModule('history')">History</button>
+      </div>
+    </div>
+
+    <div id="dashboard" class="module blueOnly">
+      <h3>Threat Overview</h3>
+      <div class="threatMeter"><div id="threatBar"></div></div>
+      <div id="threatLevel">NO SCAN YET</div>
+    </div>
+
+    <div id="ip" class="module blueOnly">
+      <h3>IP Intelligence</h3>
+      <input id="ipInput" placeholder="Enter IP or Website URL *">
+      <button onclick="scanIP()">SCAN</button>
+      <div id="ipOutput" class="terminal"></div>
+    </div>
+
+    <div id="ports" class="module blueOnly">
+      <h3>Port Intelligence</h3>
+      <input id="portInput" placeholder="Enter IP or Website URL *">
+      <button onclick="scanPorts()">SCAN</button>
+      <div id="portOutput" class="terminal"></div>
+    </div>
+
+    <div id="nmap" class="module blueOnly">
+      <h3>Nmap Scan</h3>
+      <input id="nmapInput" placeholder="Enter IP or Domain *">
+      <input id="nmapKeyInput" placeholder="Optional HackerTarget API key">
+      <button onclick="scanNmap()">SCAN</button>
+      <div id="nmapOutput" class="terminal"></div>
+    </div>
+
+    <div id="dorks" class="module blueOnly">
+      <h3>Google Dork Helper (Defensive)</h3>
+      <div class="dorkTabs">
+        <button id="dorkTabBasic" class="dorkTab active" onclick="switchDorkTab('basic')">Basic Search</button>
+        <button id="dorkTabProfile" class="dorkTab" onclick="switchDorkTab('profile')">Profile Search</button>
+        <button id="dorkTabFiles" class="dorkTab" onclick="switchDorkTab('files')">File Discovery</button>
+        <button id="dorkTabSecurity" class="dorkTab" onclick="switchDorkTab('security')">Security Research</button>
+        <button id="dorkTabTemplates" class="dorkTab" onclick="switchDorkTab('templates')">Templates</button>
+      </div>
+
+      <div id="dorkPanelBasic" class="dorkPanel active dorkCard">
+        <h4>Basic Search Operators</h4>
+        <div class="dorkGrid2">
+          <div class="dorkField"><label>Search Term</label><input id="dorkTermInput" placeholder="Enter search keywords"></div>
+          <div class="dorkField"><label>Site/Domain</label><input id="dorkSiteInput" placeholder="example.com"></div>
+          <div class="dorkField"><label>URL Contains</label><input id="dorkInurlInput" placeholder="admin, login, etc."></div>
+          <div class="dorkField"><label>Title Contains</label><input id="dorkIntitleInput" placeholder="Dashboard, Index, etc."></div>
+          <div class="dorkField"><label>Text Contains</label><input id="dorkIntextInput" placeholder="confidential, password"></div>
+          <div class="dorkField"><label>File Type</label>
+            <select id="dorkFiletypeInput">
+              <option value="">Select file type</option>
+              <option value="pdf">PDF</option><option value="doc">DOC</option><option value="docx">DOCX</option>
+              <option value="xls">XLS</option><option value="xlsx">XLSX</option><option value="ppt">PPT</option>
+              <option value="txt">TXT</option><option value="sql">SQL</option><option value="xml">XML</option>
+              <option value="json">JSON</option><option value="csv">CSV</option><option value="log">LOG</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div id="dorkPanelProfile" class="dorkPanel dorkCard">
+        <h4>Profile &amp; People Search</h4>
+        <div class="dorkGrid2">
+          <div class="dorkField"><label>Full Name</label><input id="dorkNameInput" placeholder="John Doe"></div>
+          <div class="dorkField"><label>Username</label><input id="dorkUsernameInput" placeholder="johndoe123"></div>
+          <div class="dorkField"><label>Email Address</label><input id="dorkEmailInput" placeholder="example@domain.com"></div>
+          <div class="dorkField"><label>Phone Number</label><input id="dorkPhoneInput" placeholder="+1234567890"></div>
+          <div class="dorkField"><label>Location</label><input id="dorkLocationInput" placeholder="City, State"></div>
+          <div class="dorkField"><label>Company/Organization</label><input id="dorkCompanyInput" placeholder="Company Name"></div>
+        </div>
+        <label>Social Media Platforms</label>
+        <div class="dorkChecks">
+          <label><input id="dorkLinkedin" type="checkbox"> LinkedIn</label>
+          <label><input id="dorkTwitter" type="checkbox"> Twitter/X</label>
+          <label><input id="dorkFacebook" type="checkbox"> Facebook</label>
+          <label><input id="dorkInstagram" type="checkbox"> Instagram</label>
+          <label><input id="dorkGithub" type="checkbox"> GitHub</label>
+        </div>
+      </div>
+
+      <div id="dorkPanelFiles" class="dorkPanel dorkCard">
+        <h4>Document &amp; File Discovery</h4>
+        <div class="dorkGrid2">
+          <div class="dorkField"><label>Target Domain</label><input id="dorkFileDomainInput" placeholder="example.com"></div>
+          <div class="dorkField"><label>Document Type</label>
+            <select id="dorkDocType" multiple size="6">
+              <option value="pdf">PDF Documents</option>
+              <option value="doc|docx">Word Documents</option>
+              <option value="xls|xlsx">Excel Spreadsheets</option>
+              <option value="ppt|pptx">PowerPoint</option>
+              <option value="txt">Text Files</option>
+              <option value="csv">CSV Files</option>
+              <option value="xml">XML Files</option>
+              <option value="json">JSON Files</option>
+            </select>
+          </div>
+        </div>
+        <div class="dorkField"><label>Keywords in Filename</label><input id="dorkFileKeyInput" placeholder="report, financial, confidential"></div>
+        <div class="dorkField"><label>Document Content Search</label><input id="dorkFileTextInput" placeholder="budget, salary, contract"></div>
+      </div>
+
+      <div id="dorkPanelSecurity" class="dorkPanel dorkCard">
+        <h4>Security Research &amp; Vulnerability Discovery</h4>
+        <div class="dorkGrid2">
+          <div class="dorkField"><label>Target Domain/IP</label><input id="dorkSecDomain" placeholder="target.com or IP"></div>
+          <div class="dorkField"><label>Search Category</label>
+            <select id="dorkSecCategory">
+              <option value="">Select category</option>
+              <option value="admin">Admin Panels</option>
+              <option value="login">Login Pages</option>
+              <option value="config">Configuration Files</option>
+              <option value="backup">Backup Files</option>
+              <option value="logs">Log Files</option>
+              <option value="database">Database Files</option>
+              <option value="directory">Directory Listings</option>
+              <option value="errors">Error Messages</option>
+            </select>
+          </div>
+        </div>
+        <label>Exposed Information Types</label>
+        <div class="dorkChecks">
+          <label><input id="dorkPw" type="checkbox"> Passwords</label>
+          <label><input id="dorkApi" type="checkbox"> API Keys</label>
+          <label><input id="dorkToken" type="checkbox"> Access Tokens</label>
+          <label><input id="dorkCreds" type="checkbox"> Credentials</label>
+          <label><input id="dorkSecret" type="checkbox"> Secrets</label>
+        </div>
+      </div>
+
+      <div id="dorkPanelTemplates" class="dorkPanel dorkCard">
+        <h4>Pre-built Query Templates</h4>
+        <div class="dorkTemplateGrid">
+          <button class="dorkTemplateBtn" onclick="useDorkTemplate('email')"><b>Email Search</b><small>Find email addresses on a domain</small><code>site:example.com intext:"@example.com"</code></button>
+          <button class="dorkTemplateBtn" onclick="useDorkTemplate('linkedin')"><b>LinkedIn Profiles</b><small>Search LinkedIn for specific people</small><code>site:linkedin.com "Name" "Company"</code></button>
+          <button class="dorkTemplateBtn" onclick="useDorkTemplate('github')"><b>GitHub Repositories</b><small>Find GitHub repos by username</small><code>site:github.com username</code></button>
+          <button class="dorkTemplateBtn" onclick="useDorkTemplate('admin')"><b>Admin Panels</b><small>Locate admin login pages</small><code>site:target.com inurl:admin | inurl:login</code></button>
+          <button class="dorkTemplateBtn" onclick="useDorkTemplate('backups')"><b>Backup Files</b><small>Find backup and archive files</small><code>site:target.com ext:bak | ext:backup | ext:old</code></button>
+          <button class="dorkTemplateBtn" onclick="useDorkTemplate('config')"><b>Config Files</b><small>Locate configuration files</small><code>site:target.com ext:xml | ext:conf | ext:cnf | ext:config</code></button>
+          <button class="dorkTemplateBtn" onclick="useDorkTemplate('directory')"><b>Directory Listing</b><small>Open directory listings</small><code>intitle:"index of" site:target.com</code></button>
+          <button class="dorkTemplateBtn" onclick="useDorkTemplate('sql')"><b>SQL Files</b><small>Database dump files</small><code>site:target.com ext:sql intext:database</code></button>
+          <button class="dorkTemplateBtn" onclick="useDorkTemplate('logs')"><b>Log Files</b><small>Find server log files</small><code>site:target.com ext:log | ext:txt intext:error</code></button>
+        </div>
+      </div>
+
+      <div class="dorkActions">
+        <button onclick="generateDorks()">GENERATE QUERY</button>
+        <button class="clearBtn" onclick="clearDorkForm()">CLEAR ALL</button>
+      </div>
+      <div class="dorkResultBox">
+        <h4>Generated Search Query</h4>
+        <div id="dorkResultText" class="dorkResultText">Your generated query will appear here...</div>
+        <div class="dorkActions">
+          <button onclick="copyDorkQuery()">COPY</button>
+          <button onclick="searchDorkQuery('google')">SEARCH GOOGLE</button>
+          <button onclick="searchDorkQuery('bing')">SEARCH BING</button>
+        </div>
+      </div>
+      <div id="dorkOutput" class="terminal"></div>
+    </div>
+
+    <div id="domain" class="module blueOnly">
+      <h3>Domain Analysis</h3>
+      <input id="domainInput" placeholder="Enter Domain or Website URL *">
+      <button onclick="scanDomain()">SCAN</button>
+      <div id="domainOutput" class="terminal"></div>
+    </div>
+
+    <div id="dns" class="module blueOnly">
+      <h3>DNS Lookup</h3>
+      <input id="dnsInput" placeholder="Enter Domain or Website URL *">
+      <button onclick="scanDNS()">AUTO LOOKUP</button>
+      <div id="dnsOutput" class="terminal"></div>
+    </div>
+
+    <div id="ssl" class="module blueOnly">
+      <h3>SSL Analyzer</h3>
+      <input id="sslInput" placeholder="Enter Domain or Website URL *">
+      <button onclick="scanSSL()">ANALYZE SSL</button>
+      <div id="sslOutput" class="terminal"></div>
+    </div>
+
+    <div id="breach" class="module blueOnly">
+      <h3>Breach Checker</h3>
+      <input id="breachInput" placeholder="Enter Email (name@example.com) *">
+      <button onclick="scanBreach()">CHECK BREACH</button>
+      <div id="breachOutput" class="terminal"></div>
+    </div>
+
+    <div id="surface" class="module blueOnly">
+      <h3>Attack Surface Monitor (Graph)</h3>
+      <input id="surfaceInput" placeholder="Enter Domain or Website URL *">
+      <button onclick="scanSurface()">BUILD GRAPH</button>
+      <canvas id="surfaceGraph" width="900" height="260"></canvas>
+      <div id="surfaceOutput" class="terminal"></div>
+    </div>
+
+    <div id="logs" class="module blueOnly">
+      <h3>Log Analyzer</h3>
+      <textarea id="logInput" placeholder="Paste logs here *"></textarea>
+      <button onclick="scanLogs()">ANALYZE LOGS</button>
+      <div id="logOutput" class="terminal"></div>
+    </div>
+
+    <div id="livemap" class="module blueOnly">
+      <h3>Live Threat Map</h3>
+      <button onclick="toggleThreatMap()" id="mapBtn">PAUSE MAP</button>
+      <canvas id="threatMap" width="980" height="420"></canvas>
+      <div id="mapOutput" class="terminal"></div>
+    </div>
+
+    <div id="wifi" class="module redOnly">
+      <h3>WiFi Security Audit</h3>
+      <textarea id="wifiScanInput" placeholder="Paste output of: netsh wlan show networks mode=bssid *"></textarea>
+      <button onclick="parseWifiScan()">SCAN NEARBY (PARSE)</button>
+      <button onclick="runWifiAutoScan()">AUTO SCAN</button>
+      <div id="wifiList" class="terminal"></div>
+      <input id="wifiSsid" placeholder="SSID Name *">
+      <input id="wifiEnc" placeholder="Encryption (WEP/WPA2/WPA3/Open) *">
+      <input id="wifiPassword" type="password" placeholder="WiFi Password">
+      <button onclick="scanWifiAudit()">ANALYZE</button>
+      <button onclick="runAutoWifiAudit()">AUTO WIFI</button>
+      <h3>WiFi Auth Control</h3>
+      <input id="wifiAdminKey" type="password" placeholder="Router Admin Key *">
+      <textarea id="wifiKnownDevices" placeholder="Known devices (one MAC/IP per line) *"></textarea>
+      <textarea id="wifiLiveDevices" placeholder="Currently connected devices (one MAC/IP per line) *"></textarea>
+      <button onclick="runWifiAuth()">AUTH CHECK</button>
+      <div id="wifiOutput" class="terminal"></div>
+    </div>
+
+    <div id="threat" class="module redOnly">
+      <h3>Threat Simulation Notes</h3>
+      <input id="threatTarget" placeholder="Target Stack (e.g., web app) *">
+      <button onclick="scanThreatSim()">GENERATE</button>
+      <div id="threatOutput" class="terminal"></div>
+    </div>
+
+    <div id="packet" class="module redOnly">
+      <h3>Packet Analyzer</h3>
+      <textarea id="packetInput" placeholder="Paste packet summary lines here *"></textarea>
+      <button onclick="analyzePacketText()">PARSE</button>
+      <div id="packetOutput" class="terminal"></div>
+    </div>
+
+    <div id="leak" class="module redOnly">
+      <h3>Website Leak Check</h3>
+      <input id="leakInput" placeholder="Enter domain or website URL *">
+      <button onclick="scanWebsiteLeak()">CHECK</button>
+      <div id="leakOutput" class="terminal"></div>
+    </div>
+
+    <div id="recon" class="module redOnly">
+      <h3>Recon Graph Engine</h3>
+      <input id="reconInput" placeholder="Enter domain or website URL *">
+      <button onclick="scanReconGraph()">BUILD</button>
+      <div id="reconOutput" class="terminal"></div>
+    </div>
+
+    <div id="username" class="module redOnly">
+      <h3>Username Hunter</h3>
+      <input id="usernameInput" placeholder="Enter username *">
+      <button onclick="scanUsername()">HUNT</button>
+      <div id="usernameOutput" class="terminal"></div>
+    </div>
+
+    <div id="meta" class="module redOnly">
+      <h3>Metadata Extractor</h3>
+      <input id="metaInput" placeholder="Enter website URL *">
+      <button onclick="scanMetadata()">EXTRACT</button>
+      <div id="metaOutput" class="terminal"></div>
+    </div>
+
+    <div id="stack" class="module redOnly">
+      <h3>Tech Stack Detector</h3>
+      <input id="stackInput" placeholder="Enter website URL *">
+      <button onclick="scanStack()">DETECT</button>
+      <div id="stackOutput" class="terminal"></div>
+    </div>
+
+    <div id="history" class="module">
+      <h3>Scan History</h3>
+      <button onclick="clearHistory()">CLEAR HISTORY</button>
+      <div id="historyOutput" class="terminal"></div>
+    </div>
+
+    <div id="admin" class="module adminOnly">
+      <h3>Admin Panel</h3>
+      <input id="adminUserInput" placeholder="Target username *">
+      <input id="adminPassInput" type="password" placeholder="New password *">
+      <div class="dorkActions">
+        <button onclick="refreshAdminPanel()">REFRESH USERS</button>
+        <button onclick="showAllHistory()">ALL HISTORY</button>
+        <button onclick="adminResetPassword()">RESET PASSWORD</button>
+        <button onclick="adminToggleUser()">TOGGLE USER</button>
+        <button onclick="adminDeleteUser()">DELETE USER</button>
+        <button onclick="showDatabaseStats()">DB STATS</button>
+        <button onclick="openDatabaseView()">OPEN DB VIEW</button>
+      </div>
+      <div id="adminUsersOutput" class="terminal"></div>
+      <div id="adminHistoryOutput" class="terminal"></div>
+    </div>
+  </div>
+</div>
+
+<script src="riskEngine.js"></script>
+<script src="animations.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
