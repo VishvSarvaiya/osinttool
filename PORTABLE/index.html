@@ -281,6 +281,11 @@
         <button onclick="window.open('https://github.com/jivoi/awesome-osint','_blank')">OPEN SOURCE LIST</button>
       </div>
       <div id="osintStats" class="clock"></div>
+      <div class="osintPager">
+        <button id="osintPrevBtn" onclick="changeOsintPage(-1)">PREV</button>
+        <span id="osintPageInfo" class="clock"></span>
+        <button id="osintNextBtn" onclick="changeOsintPage(1)">NEXT</button>
+      </div>
       <div id="osintDirectoryGrid" class="osintGrid"></div>
     </div>
 

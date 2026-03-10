@@ -799,13 +799,32 @@ margin-bottom:6px;
 .osintCat{
 font-size:12px;
 color:var(--muted);
+margin-bottom:6px;
+}
+
+.osintDesc{
+font-size:12px;
+line-height:1.35;
+opacity:.95;
 margin-bottom:8px;
+min-height:32px;
 }
 
 .osintUrl{
 font-size:11px;
 opacity:.86;
 word-break:break-all;
+}
+
+.osintPager{
+display:flex;
+gap:10px;
+align-items:center;
+margin-top:6px;
+}
+
+.osintPager button{
+min-width:88px;
 }
 
 .threatMeter{
@@ -1004,6 +1023,9 @@ grid-template-columns:1fr 1fr;
 .osintToolbar button{
 grid-column:1 / -1;
 }
+.osintPager{
+justify-content:space-between;
+}
 .osintGrid{
 grid-template-columns:repeat(2,minmax(150px,1fr));
 }
@@ -1066,6 +1088,9 @@ grid-template-columns:1fr;
 }
 .osintToolbar{
 grid-template-columns:1fr;
+}
+.osintPager{
+gap:6px;
 }
 .osintGrid{
 grid-template-columns:1fr;
