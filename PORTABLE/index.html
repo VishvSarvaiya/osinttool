@@ -60,7 +60,7 @@
     <button data-module="surface" class="blueOnly" onclick="showModule('surface')">Attack Surface Monitor</button>
     <button data-module="logs" class="blueOnly" onclick="showModule('logs')">Log Analyzer</button>
     <button data-module="livemap" class="blueOnly" onclick="showModule('livemap')">Live Threat Map</button>
-    <button data-module="dashboard" class="blueOnly" onclick="showModule('dashboard')">Threat Meter</button>
+    <button data-module="threatmeter" class="blueOnly" onclick="showModule('threatmeter')">Threat Meter</button>
     <button data-module="wifi" class="redOnly" onclick="showModule('wifi')">WiFi Audit</button>
     <button data-module="packet" class="redOnly" onclick="showModule('packet')">Packet Analyzer</button>
     <button data-module="threat" class="redOnly" onclick="showModule('threat')">Threat Simulator</button>
@@ -109,16 +109,42 @@
         <button class="homeCard redOnly" onclick="showModule('username')">Username Hunter</button>
         <button class="homeCard redOnly" onclick="showModule('meta')">Metadata Extractor</button>
         <button class="homeCard redOnly" onclick="showModule('stack')">Tech Stack Detector</button>
-        <button class="homeCard blueOnly" onclick="showModule('dashboard')">Threat Meter</button>
+        <button class="homeCard blueOnly" onclick="showModule('threatmeter')">Threat Meter</button>
         <button class="homeCard blueOnly" onclick="showModule('history')">Scan History</button>
         <button class="homeCard redOnly" onclick="showModule('history')">History</button>
       </div>
     </div>
 
     <div id="dashboard" class="module blueOnly">
-      <h3>Threat Overview</h3>
+      <h3>Dashboard</h3>
+      <div class="dashGrid">
+        <div class="dashCard">
+          <span class="dashLabel">Total Scans</span>
+          <span id="dashTotal" class="dashValue">0</span>
+        </div>
+        <div class="dashCard">
+          <span class="dashLabel">OK</span>
+          <span id="dashOk" class="dashValue good">0</span>
+        </div>
+        <div class="dashCard">
+          <span class="dashLabel">WARN</span>
+          <span id="dashWarn" class="dashValue warn">0</span>
+        </div>
+        <div class="dashCard">
+          <span class="dashLabel">FAIL</span>
+          <span id="dashFail" class="dashValue bad">0</span>
+        </div>
+      </div>
+      <div id="dashMeta" class="clock">Run scans to populate dashboard.</div>
+      <h3>Recent Activity</h3>
+      <div id="dashRecent" class="terminal"></div>
+    </div>
+
+    <div id="threatmeter" class="module blueOnly">
+      <h3>Threat Meter</h3>
       <div class="threatMeter"><div id="threatBar"></div></div>
       <div id="threatLevel">NO SCAN YET</div>
+      <div id="threatHint" class="clock">Risk score is estimated from recent scan outcomes.</div>
     </div>
 
     <div id="ip" class="module blueOnly">

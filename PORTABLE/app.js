@@ -439,11 +439,82 @@ btn.classList.toggle("activeNav",btn.getAttribute("data-module")===id);
 });
 
 if(id==="history") renderHistory();
+if(id==="dashboard" || id==="threatmeter") renderDashboard();
 if(id==="admin") refreshAdminPanel();
 if(id==="osintdir") renderOsintDirectory();
 if(window.innerWidth<=900){
 let sidebar=document.getElementById("sidebar");
 if(sidebar) sidebar.classList.add("collapsed");
+}
+
+async function loadHistoryForDashboard(){
+if(backendReady && currentUser){
+try{
+let r=await apiRequest("/history");
+return Array.isArray(r.items)?r.items:[];
+}catch(e){
+return [];
+}
+}
+if(REQUIRE_BACKEND) return [];
+return JSON.parse(localStorage.getItem(getUserHistoryKey())||"[]");
+}
+
+function estimateThreatScoreFromHistory(items){
+if(!Array.isArray(items) || !items.length) return 0;
+let recent=items.slice(0,20);
+let score=0;
+recent.forEach((item,idx)=>{
+let weight=idx<5?1.2:1;
+if(item.status==="FAIL") score+=18*weight;
+else if(item.status==="WARN") score+=10*weight;
+else score+=2;
+});
+return Math.max(0,Math.min(100,Math.round(score)));
+}
+
+async function renderDashboard(){
+let items=await loadHistoryForDashboard();
+let total=items.length;
+let ok=items.filter(x=>x.status==="OK").length;
+let warn=items.filter(x=>x.status==="WARN").length;
+let fail=items.filter(x=>x.status==="FAIL").length;
+
+let totalEl=document.getElementById("dashTotal");
+let okEl=document.getElementById("dashOk");
+let warnEl=document.getElementById("dashWarn");
+let failEl=document.getElementById("dashFail");
+let metaEl=document.getElementById("dashMeta");
+let recentEl=document.getElementById("dashRecent");
+
+if(totalEl) totalEl.innerText=String(total);
+if(okEl) okEl.innerText=String(ok);
+if(warnEl) warnEl.innerText=String(warn);
+if(failEl) failEl.innerText=String(fail);
+
+if(metaEl){
+if(total===0){
+metaEl.innerText="No scans yet. Run any blue-team scan to build metrics.";
+}else{
+let last=items[0];
+metaEl.innerText="Last: "+(last.type||"SCAN")+" on "+(last.target||"target")+" at "+(last.time||"unknown");
+}
+}
+
+if(recentEl){
+recentEl.innerHTML="";
+if(!items.length){
+log(recentEl,"No activity yet.","warn");
+}else{
+items.slice(0,8).forEach(item=>{
+let cls=item.status==="OK"?"good":(item.status==="WARN"?"warn":"bad");
+log(recentEl,"["+(item.time||"n/a")+"] "+(item.type||"SCAN")+" -> "+(item.target||"target")+" ["+(item.status||"N/A")+"]",cls);
+if(item.detail) log(recentEl,"  "+item.detail);
+});
+}
+}
+
+updateThreat(estimateThreatScoreFromHistory(items));
 }
 }
 
@@ -692,6 +763,9 @@ apiRequest("/history",{method:"POST",body:{time:new Date().toLocaleString(),type
 }
 let historyModule=document.getElementById("history");
 if(historyModule && historyModule.classList.contains("active")) renderHistory();
+let dashboardActive=document.getElementById("dashboard")?.classList.contains("active");
+let threatActive=document.getElementById("threatmeter")?.classList.contains("active");
+if(dashboardActive || threatActive) renderDashboard();
 }
 
 function renderHistory(){

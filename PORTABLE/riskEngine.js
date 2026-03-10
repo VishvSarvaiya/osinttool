@@ -15,6 +15,7 @@ return score;
 function updateThreat(score){
 let bar=document.getElementById("threatBar");
 let level=document.getElementById("threatLevel");
+if(!bar || !level) return;
 
 bar.style.width=score+"%";
 
