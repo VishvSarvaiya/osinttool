@@ -760,6 +760,54 @@ color:#f0f5ff;
 white-space:normal;
 }
 
+.osintToolbar{
+display:grid;
+grid-template-columns:2fr 1fr auto;
+gap:8px;
+align-items:center;
+margin-bottom:8px;
+}
+
+.osintGrid{
+display:grid;
+grid-template-columns:repeat(auto-fill,minmax(240px,1fr));
+gap:10px;
+margin-top:10px;
+}
+
+.osintCard{
+display:block;
+text-decoration:none;
+padding:12px;
+border:1px solid var(--border);
+background:linear-gradient(180deg, rgba(10,27,47,0.7), rgba(6,17,32,0.85));
+color:var(--text);
+min-height:110px;
+}
+
+.osintCard:hover{
+border-color:var(--accentHot);
+box-shadow:0 0 12px rgba(39,176,255,0.28), 0 0 16px rgba(255,53,93,0.2);
+}
+
+.osintName{
+font-family:"Orbitron", monospace;
+font-size:14px;
+margin-bottom:6px;
+}
+
+.osintCat{
+font-size:12px;
+color:var(--muted);
+margin-bottom:8px;
+}
+
+.osintUrl{
+font-size:11px;
+opacity:.86;
+word-break:break-all;
+}
+
 .threatMeter{
 height:12px;
 background:#03101d;
@@ -950,6 +998,15 @@ margin:0;
 canvas{
 height:280px;
 }
+.osintToolbar{
+grid-template-columns:1fr 1fr;
+}
+.osintToolbar button{
+grid-column:1 / -1;
+}
+.osintGrid{
+grid-template-columns:repeat(2,minmax(150px,1fr));
+}
 
 .mobileQuick{
 display:flex;
@@ -1005,6 +1062,12 @@ grid-template-columns:1fr;
 width:100%;
 }
 .dorkActions{
+grid-template-columns:1fr;
+}
+.osintToolbar{
+grid-template-columns:1fr;
+}
+.osintGrid{
 grid-template-columns:1fr;
 }
 .terminal{

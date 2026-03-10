@@ -52,6 +52,7 @@
     <button data-module="ports" class="blueOnly" onclick="showModule('ports')">Port Scan</button>
     <button data-module="nmap" class="blueOnly" onclick="showModule('nmap')">Nmap Scan</button>
     <button data-module="dorks" class="blueOnly" onclick="showModule('dorks')">Google Dork Helper</button>
+    <button data-module="osintdir" class="blueOnly" onclick="showModule('osintdir')">OSINT Directory</button>
     <button data-module="domain" class="blueOnly" onclick="showModule('domain')">Domain Lookup</button>
     <button data-module="dns" class="blueOnly" onclick="showModule('dns')">DNS Lookup</button>
     <button data-module="ssl" class="blueOnly" onclick="showModule('ssl')">SSL Analyzer</button>
@@ -92,6 +93,7 @@
         <button class="homeCard blueOnly" onclick="showModule('ports')">Port Scan</button>
         <button class="homeCard blueOnly" onclick="showModule('nmap')">Nmap Scan</button>
         <button class="homeCard blueOnly" onclick="showModule('dorks')">Google Dork Helper</button>
+        <button class="homeCard blueOnly" onclick="showModule('osintdir')">OSINT Directory</button>
         <button class="homeCard blueOnly" onclick="showModule('domain')">Domain Lookup</button>
         <button class="homeCard blueOnly" onclick="showModule('dns')">DNS Lookup</button>
         <button class="homeCard blueOnly" onclick="showModule('ssl')">SSL Analyzer</button>
@@ -269,6 +271,17 @@
         </div>
       </div>
       <div id="dorkOutput" class="terminal"></div>
+    </div>
+
+    <div id="osintdir" class="module blueOnly">
+      <h3>OSINT Directory</h3>
+      <div class="osintToolbar">
+        <input id="osintSearch" placeholder="Search tool name or category..." oninput="renderOsintDirectory()">
+        <select id="osintCategory" onchange="renderOsintDirectory()"></select>
+        <button onclick="window.open('https://github.com/jivoi/awesome-osint','_blank')">OPEN SOURCE LIST</button>
+      </div>
+      <div id="osintStats" class="clock"></div>
+      <div id="osintDirectoryGrid" class="osintGrid"></div>
     </div>
 
     <div id="domain" class="module blueOnly">

@@ -43,6 +43,96 @@ const MAP_NODES=[
 {name:"AU",lat:-25.3,lon:133.8},
 {name:"ZA",lat:-30.6,lon:22.9}
 ];
+const OSINT_DIRECTORY=[
+{name:"Google Dorks",category:"Search Engines",url:"https://www.google.com/advanced_search"},
+{name:"Bing Visual Search",category:"Search Engines",url:"https://www.bing.com/visualsearch"},
+{name:"DuckDuckGo",category:"Search Engines",url:"https://duckduckgo.com/"},
+{name:"Wayback Machine",category:"Web Archives",url:"https://web.archive.org/"},
+{name:"Archive.today",category:"Web Archives",url:"https://archive.today/"},
+{name:"Whois Lookup (ICANN)",category:"Domain Intelligence",url:"https://lookup.icann.org/"},
+{name:"SecurityTrails",category:"Domain Intelligence",url:"https://securitytrails.com/"},
+{name:"DNSDumpster",category:"Domain Intelligence",url:"https://dnsdumpster.com/"},
+{name:"crt.sh",category:"Domain Intelligence",url:"https://crt.sh/"},
+{name:"Shodan",category:"Infrastructure",url:"https://www.shodan.io/"},
+{name:"Censys Search",category:"Infrastructure",url:"https://search.censys.io/"},
+{name:"ZoomEye",category:"Infrastructure",url:"https://www.zoomeye.org/"},
+{name:"GreyNoise",category:"Infrastructure",url:"https://viz.greynoise.io/"},
+{name:"VirusTotal",category:"Threat Intel",url:"https://www.virustotal.com/"},
+{name:"AbuseIPDB",category:"Threat Intel",url:"https://www.abuseipdb.com/"},
+{name:"AlienVault OTX",category:"Threat Intel",url:"https://otx.alienvault.com/"},
+{name:"MISP Project",category:"Threat Intel",url:"https://www.misp-project.org/"},
+{name:"Pulsedive",category:"Threat Intel",url:"https://pulsedive.com/"},
+{name:"Have I Been Pwned",category:"Breach Intelligence",url:"https://haveibeenpwned.com/"},
+{name:"DeHashed",category:"Breach Intelligence",url:"https://dehashed.com/"},
+{name:"Hunter.io",category:"Email Intelligence",url:"https://hunter.io/"},
+{name:"EmailRep",category:"Email Intelligence",url:"https://emailrep.io/"},
+{name:"Epieos",category:"Email Intelligence",url:"https://epieos.com/"},
+{name:"GHunt",category:"Email Intelligence",url:"https://github.com/mxrch/GHunt"},
+{name:"Sherlock",category:"Username Intelligence",url:"https://github.com/sherlock-project/sherlock"},
+{name:"WhatsMyName",category:"Username Intelligence",url:"https://whatsmyname.app/"},
+{name:"Namechk",category:"Username Intelligence",url:"https://namechk.com/"},
+{name:"Holehe",category:"Username Intelligence",url:"https://github.com/megadose/holehe"},
+{name:"Maltego",category:"Investigation Platforms",url:"https://www.maltego.com/"},
+{name:"SpiderFoot",category:"Investigation Platforms",url:"https://www.spiderfoot.net/"},
+{name:"Recon-ng",category:"Investigation Platforms",url:"https://github.com/lanmaster53/recon-ng"},
+{name:"theHarvester",category:"Investigation Platforms",url:"https://github.com/laramies/theHarvester"},
+{name:"IntelX",category:"Search Data Platforms",url:"https://intelx.io/"},
+{name:"OSINT Industries",category:"Search Data Platforms",url:"https://osint.industries/"},
+{name:"Onyphe",category:"Search Data Platforms",url:"https://www.onyphe.io/"},
+{name:"BuiltWith",category:"Web Tech Stack",url:"https://builtwith.com/"},
+{name:"Wappalyzer",category:"Web Tech Stack",url:"https://www.wappalyzer.com/"},
+{name:"Netcraft",category:"Web Tech Stack",url:"https://sitereport.netcraft.com/"},
+{name:"ExifTool",category:"Metadata",url:"https://exiftool.org/"},
+{name:"Jeffrey's EXIF Viewer",category:"Metadata",url:"https://exif.regex.info/exif.cgi"},
+{name:"metagoofil",category:"Metadata",url:"https://github.com/opsdisk/metagoofil"},
+{name:"Google Maps",category:"Geospatial",url:"https://maps.google.com/"},
+{name:"OpenStreetMap",category:"Geospatial",url:"https://www.openstreetmap.org/"},
+{name:"Wikimapia",category:"Geospatial",url:"https://wikimapia.org/"},
+{name:"MarineTraffic",category:"Transport Tracking",url:"https://www.marinetraffic.com/"},
+{name:"FlightAware",category:"Transport Tracking",url:"https://flightaware.com/"},
+{name:"ADS-B Exchange",category:"Transport Tracking",url:"https://www.adsbexchange.com/"},
+{name:"TinEye",category:"Image Search",url:"https://tineye.com/"},
+{name:"Yandex Images",category:"Image Search",url:"https://yandex.com/images/"},
+{name:"Google Lens",category:"Image Search",url:"https://lens.google.com/"},
+{name:"InVID",category:"Video Verification",url:"https://www.invid-project.eu/tools-and-services/invid-verification-plugin/"},
+{name:"SunCalc",category:"Verification",url:"https://www.suncalc.org/"},
+{name:"WolframAlpha",category:"Verification",url:"https://www.wolframalpha.com/"},
+{name:"MITRE ATT&CK",category:"Frameworks",url:"https://attack.mitre.org/"},
+{name:"NVD",category:"Vulnerability Databases",url:"https://nvd.nist.gov/"},
+{name:"Exploit-DB",category:"Vulnerability Databases",url:"https://www.exploit-db.com/"},
+{name:"CVE Details",category:"Vulnerability Databases",url:"https://www.cvedetails.com/"},
+{name:"RSSHub",category:"Automation",url:"https://docs.rsshub.app/"},
+{name:"IFTTT",category:"Automation",url:"https://ifttt.com/"},
+{name:"GitHub Awesome OSINT",category:"Collections",url:"https://github.com/jivoi/awesome-osint"}
+];
+
+function initOsintCategories(){
+let sel=document.getElementById("osintCategory");
+if(!sel || sel.options.length) return;
+const cats=[...new Set(OSINT_DIRECTORY.map(t=>t.category))].sort();
+sel.innerHTML='<option value="">All Categories</option>'+cats.map(c=>`<option value="${c}">${c}</option>`).join("");
+}
+
+function renderOsintDirectory(){
+initOsintCategories();
+let query=(document.getElementById("osintSearch")?.value||"").trim().toLowerCase();
+let category=(document.getElementById("osintCategory")?.value||"").trim();
+let grid=document.getElementById("osintDirectoryGrid");
+let stats=document.getElementById("osintStats");
+if(!grid) return;
+let list=OSINT_DIRECTORY.filter(t=>{
+let okCategory=!category || t.category===category;
+let okQuery=!query || t.name.toLowerCase().includes(query) || t.category.toLowerCase().includes(query);
+return okCategory && okQuery;
+});
+if(stats) stats.innerText=`Source: awesome-osint inspired list | Showing ${list.length} / ${OSINT_DIRECTORY.length}`;
+grid.innerHTML=list.map(t=>`
+<a class="osintCard" href="${t.url}" target="_blank" rel="noopener noreferrer">
+  <div class="osintName">${t.name}</div>
+  <div class="osintCat">${t.category}</div>
+  <div class="osintUrl">${t.url}</div>
+</a>`).join("");
+}
 
 function loadUsers(){
 let users=JSON.parse(localStorage.getItem(USERS_KEY)||"[]");
@@ -351,6 +441,7 @@ btn.classList.toggle("activeNav",btn.getAttribute("data-module")===id);
 
 if(id==="history") renderHistory();
 if(id==="admin") refreshAdminPanel();
+if(id==="osintdir") renderOsintDirectory();
 if(window.innerWidth<=900){
 let sidebar=document.getElementById("sidebar");
 if(sidebar) sidebar.classList.add("collapsed");
@@ -1798,6 +1889,7 @@ addHistory("TECH-STACK",normalizeHost(input),"FAIL","network/CORS/API issue");
 async function bootstrap(){
 setAuthMode("login");
 showModule("home");
+initOsintCategories();
 syncMobileSidebar();
 window.addEventListener("resize",syncMobileSidebar);
 const sb=document.getElementById("soundBtn");
