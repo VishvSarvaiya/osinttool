@@ -18,6 +18,7 @@ Unified Blue Team + Red Team (safe simulation) web console with:
 - IP Intel
 - Port Scan
 - Nmap Scan (API/fallback intel)
+- OSINT Directory (full imported index)
 - Domain Lookup
 - DNS Lookup (auto A/AAAA/MX/NS/TXT/CNAME)
 - SSL Analyzer
@@ -38,6 +39,12 @@ Unified Blue Team + Red Team (safe simulation) web console with:
 - Metadata Extractor
 - Tech Stack Detector
 - History
+
+### Tool Counts (Current Build)
+- Blue Team menu tools: `15`
+- Red Team menu tools: `9`
+- Core tools total (Blue + Red): `24`
+- OSINT Directory entries: `1361`
 
 ### Admin Features
 - Admin Panel (admin-only)
