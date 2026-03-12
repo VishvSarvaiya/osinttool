@@ -2562,6 +2562,57 @@ addHistory("AUTO-RECON",host,"FAIL","network/CORS/API issue");
 }
 }
 
+async function runOneClickRedRecon(){
+let input=(document.getElementById("redReconInput").value||"").trim();
+let out=document.getElementById("redReconOutput");
+out.innerHTML="";
+if(!input){ log(out,"Enter target first.","warn"); return; }
+let host=normalizeHost(input);
+log(out,"One-Click Red Team Recon started for "+host+" ...");
+log(out,"Authorized scope only. Use with written permission.","warn");
+await refreshThreatIntelFeeds(true);
+try{
+let intel=await gatherTargetIntel(host);
+let dnsIntel=await gatherDnsIntel(host);
+let whoisIntel=await gatherWhoisIntel(host);
+let sslIntel=await gatherSslQuick(host);
+let ipHits=checkThreatIntelForIp(intel.ip);
+let domainHit=checkThreatIntelForDomain(host);
+let breachEmails=["admin@"+host,"support@"+host];
+let breachCount=0;
+for(let email of breachEmails){
+let c=await checkEmailExposureCount(email);
+breachCount+=c;
+if(c>0) log(out,"Credential leak signal: "+email+" -> "+c,"warn");
+}
+
+log(out,"Subdomain scan: "+intel.subdomains.length+" discovered",intel.subdomains.length>30?"warn":"good");
+log(out,"DNS analysis: A="+dnsIntel.A.length+", AAAA="+dnsIntel.AAAA.length+", MX="+dnsIntel.MX.length+", NS="+dnsIntel.NS.length);
+log(out,"Port scan: "+intel.ports.length+" open ports");
+log(out,"WHOIS: handle="+whoisIntel.handle+" | registrar="+whoisIntel.registrar);
+log(out,"SSL check: status="+sslIntel.status+" | grade="+sslIntel.grade+" | endpoints="+sslIntel.endpoints);
+log(out,"Threat intel: "+((ipHits.length||domainHit)?"LISTED":"no hits"),(ipHits.length||domainHit)?"bad":"good");
+if(ipHits.length || domainHit){
+log(out,"  feeds -> "+[...ipHits,domainHit?"phishing-domain-db":""].filter(Boolean).join(", "),"bad");
+}
+log(out,"Breach check signals: "+breachCount,breachCount>0?"warn":"good");
+log(out,"Risk analysis: "+intel.risk.level+" ("+intel.risk.score+"/100)",intel.risk.level==="LOW"?"good":"bad");
+
+addHistory("RED-ONECLICK",host,intel.risk.level==="LOW"?"OK":"WARN","risk="+intel.risk.level+",score="+intel.risk.score+",subs="+intel.subdomains.length+",ports="+intel.ports.length+",breach="+breachCount);
+addHistory("ATTACK-SURFACE",host,"OK","subs="+intel.subdomains.length+",ports="+intel.ports.length);
+if(breachCount>0) addHistory("BREACH",host,"WARN","possible exposures="+breachCount);
+if(ipHits.length || domainHit) addHistory("THREAT-INTEL",intel.ip,"WARN","listed="+[...ipHits,domainHit?"phishing-domain-db":""].filter(Boolean).join("|"));
+
+let rptInput=document.getElementById("reportTargetInput");
+if(rptInput) rptInput.value=host;
+await generateProfessionalReport();
+log(out,"Professional report generated. Open Report Generator to export HTML/PDF.","good");
+}catch(e){
+log(out,"One-click red recon failed.","bad");
+addHistory("RED-ONECLICK",host,"FAIL","network/CORS/API issue");
+}
+}
+
 async function scanSurface(){
 let input=document.getElementById("surfaceInput").value.trim();
 let out=document.getElementById("surfaceOutput");

@@ -75,6 +75,7 @@
     <button data-module="username" class="redOnly" onclick="showModule('username')">Username Hunter</button>
     <button data-module="meta" class="redOnly" onclick="showModule('meta')">Metadata Extractor</button>
     <button data-module="stack" class="redOnly" onclick="showModule('stack')">Tech Stack Detector</button>
+    <button data-module="redrecon" class="redOnly" onclick="showModule('redrecon')">One-Click Red Recon</button>
     <button data-module="rtoolkit" class="redOnly" onclick="showModule('rtoolkit')">Red Toolkit</button>
     <button data-module="history" class="blueOnly" onclick="showModule('history')">Scan History</button>
     <button data-module="history" class="redOnly" onclick="showModule('history')">History</button>
@@ -123,6 +124,7 @@
         <button class="homeCard redOnly" onclick="showModule('username')">Username Hunter</button>
         <button class="homeCard redOnly" onclick="showModule('meta')">Metadata Extractor</button>
         <button class="homeCard redOnly" onclick="showModule('stack')">Tech Stack Detector</button>
+        <button class="homeCard redOnly" onclick="showModule('redrecon')">One-Click Red Recon</button>
         <button class="homeCard redOnly" onclick="showModule('rtoolkit')">Red Toolkit</button>
         <button class="homeCard blueOnly" onclick="showModule('threatmeter')">Threat Meter</button>
         <button class="homeCard blueOnly" onclick="showModule('history')">Scan History</button>
@@ -517,6 +519,13 @@
         </a>
       </div>
       <div id="rtoolkitOutput" class="terminal">Use only with authorization and legal scope.</div>
+    </div>
+
+    <div id="redrecon" class="module redOnly">
+      <h3>One-Click Red Team Recon</h3>
+      <input id="redReconInput" placeholder="Target domain/IP *">
+      <button onclick="runOneClickRedRecon()">RUN FULL RECON</button>
+      <div id="redReconOutput" class="terminal"></div>
     </div>
 
     <div id="history" class="module">
