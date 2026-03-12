@@ -1922,20 +1922,50 @@ out.innerHTML="";
 if(!input){ log(out,"Enter domain first.","warn"); return; }
 let host=normalizeHost(input);
 log(out,"Running SSL analysis for "+host+" ...");
+let done=false;
 try{
-let data=await fetchJsonWithFallback("https://api.ssllabs.com/api/v3/analyze?host="+encodeURIComponent(host)+"&publish=off&all=done");
-if(data.status) log(out,"Status: "+data.status);
+for(let attempt=1;attempt<=4;attempt++){
+let data=await fetchJsonWithFallback("https://api.ssllabs.com/api/v3/analyze?host="+encodeURIComponent(host)+"&publish=off&all=done&fromCache=on");
+if(data.status) log(out,"SSL Labs status: "+data.status+" (try "+attempt+"/4)");
 if(Array.isArray(data.endpoints) && data.endpoints.length){
 data.endpoints.forEach(e=>{
-log(out,"Endpoint: "+(e.ipAddress||"N/A")+" | Grade: "+(e.grade||"N/A"),e.grade==="A+"||e.grade==="A"?"good":"warn");
+let grade=e.grade||e.gradeTrustIgnored||"N/A";
+let cls=(grade==="A+"||grade==="A")?"good":"warn";
+log(out,"Endpoint: "+(e.ipAddress||"N/A")+" | Grade: "+grade,cls);
+if(e.details?.protocols?.length){
+let p=e.details.protocols.map(x=>x.name+"/"+x.version).slice(0,4).join(", ");
+log(out,"  Protocols: "+p);
+}
 });
 addHistory("SSL",host,"OK","endpoints="+data.endpoints.length);
+done=true;
+break;
+}
+if(data.status==="READY" || data.status==="ERROR" || data.status==="FATAL") break;
+await new Promise(r=>setTimeout(r,2200));
+}
+}catch(e){}
+
+if(done) return;
+
+log(out,"Live SSL Labs grade unavailable. Switching to certificate transparency fallback.","warn");
+try{
+let rows=await fetchJsonWithFallback("https://crt.sh/?q="+encodeURIComponent(host)+"&output=json");
+if(Array.isArray(rows) && rows.length){
+let issuers=[...new Set(rows.map(r=>String(r.issuer_name||"").trim()).filter(Boolean))];
+let latest=rows[0]||{};
+let notBefore=latest.not_before||latest.entry_timestamp||"N/A";
+let notAfter=latest.not_after||latest.entry_timestamp||"N/A";
+log(out,"Certificates observed: "+rows.length,"good");
+if(issuers.length) log(out,"Issuer sample: "+issuers.slice(0,3).join(" | "));
+log(out,"Latest cert window: "+notBefore+" -> "+notAfter);
+addHistory("SSL",host,"WARN","fallback cert transparency used, certs="+rows.length);
 }else{
-log(out,"No endpoint grade yet (try again in a moment).","warn");
-addHistory("SSL",host,"WARN","no endpoint data yet");
+log(out,"No SSL data returned from fallback sources.","bad");
+addHistory("SSL",host,"FAIL","ssl labs and fallback unavailable");
 }
 }catch(e){
-log(out,"SSL analyzer failed.","bad");
+log(out,"SSL analyzer failed (all sources blocked/unavailable).","bad");
 addHistory("SSL",host,"FAIL","network/CORS/API issue");
 }
 }
@@ -2367,6 +2397,45 @@ let services=mapServiceNames(ports);
 return {host,ip,subdomains,ports,vulns,detection,risk,services};
 }
 
+async function gatherDnsIntel(host){
+let types=[["A",1],["AAAA",28],["MX",15],["NS",2],["TXT",16],["CNAME",5]];
+let out={};
+for(let [name,code] of types){
+try{
+let d=await fetchJsonWithFallback("https://dns.google/resolve?name="+encodeURIComponent(host)+"&type="+code);
+out[name]=(d.Answer||[]).map(x=>x.data);
+}catch(e){
+out[name]=[];
+}
+}
+return out;
+}
+
+async function gatherWhoisIntel(host){
+try{
+let data=await fetchJsonWithFallback("https://rdap.org/domain/"+encodeURIComponent(host));
+let registrar=(data.entities||[]).find(e=>Array.isArray(e.roles)&&e.roles.includes("registrar"));
+let regName=(registrar?.vcardArray?.[1]||[]).find(x=>x[0]==="fn")?.[3]||"N/A";
+return {
+handle:data.handle||"N/A",
+registrar:regName,
+events:Array.isArray(data.events)?data.events:[]
+};
+}catch(e){
+return {handle:"N/A",registrar:"N/A",events:[]};
+}
+}
+
+async function gatherSslQuick(host){
+try{
+let data=await fetchJsonWithFallback("https://api.ssllabs.com/api/v3/analyze?host="+encodeURIComponent(host)+"&publish=off&all=done");
+let ep=Array.isArray(data.endpoints)?data.endpoints:[];
+return {status:data.status||"N/A",grade:ep[0]?.grade||"N/A",endpoints:ep.length};
+}catch(e){
+return {status:"N/A",grade:"N/A",endpoints:0};
+}
+}
+
 async function scanDarkWebMonitor(){
 let input=(document.getElementById("darkwebInput").value||"").trim();
 let out=document.getElementById("darkwebOutput");
@@ -2452,6 +2521,9 @@ log(out,"Auto Recon AI started for "+host+" ...");
 await refreshThreatIntelFeeds(true);
 try{
 let intel=await gatherTargetIntel(host);
+let dnsIntel=await gatherDnsIntel(host);
+let whoisIntel=await gatherWhoisIntel(host);
+let sslIntel=await gatherSslQuick(host);
 let ipHits=checkThreatIntelForIp(intel.ip);
 let domainHit=checkThreatIntelForDomain(host);
 let breachEmails=["admin@"+host,"support@"+host];
@@ -2464,6 +2536,9 @@ if(c>0) log(out,"Credential leak signal: "+email+" -> "+c,"warn");
 
 log(out,"Subdomains found: "+intel.subdomains.length,intel.subdomains.length>30?"warn":"good");
 log(out,"Open ports: "+intel.ports.length,intel.ports.length>8?"warn":"");
+log(out,"DNS records: A="+dnsIntel.A.length+", AAAA="+dnsIntel.AAAA.length+", MX="+dnsIntel.MX.length+", NS="+dnsIntel.NS.length);
+log(out,"WHOIS: handle="+whoisIntel.handle+" | registrar="+whoisIntel.registrar);
+log(out,"SSL: status="+sslIntel.status+" | grade="+sslIntel.grade+" | endpoints="+sslIntel.endpoints);
 log(out,"Exposed services: "+(intel.services.length?intel.services.join(", "):"none"));
 log(out,"Suspicious subdomains: "+intel.detection.suspicious.length,intel.detection.suspicious.length?"warn":"good");
 if(ipHits.length || domainHit){

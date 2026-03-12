@@ -323,6 +323,28 @@ Still recommended for production:
 
 ## 10. Troubleshooting
 
+## 11. Advanced Full-Version Status
+
+Implemented in current web build:
+- Core Recon flow (domain -> subdomains -> DNS/IP -> infra summary)
+- Attack surface discovery
+- Internet intelligence (Shodan InternetDB style)
+- Network recon (Nmap module + passive intel)
+- Identity/social OSINT (username hunter)
+- Breach intelligence
+- Threat intelligence feed checks
+- AI risk analysis
+- Attack surface graphing
+- Vulnerability hinting
+- Professional report generation (HTML/PDF)
+- Multi-target dashboard
+- One-click Auto Recon AI
+
+Planned next upgrade (server-side tooling):
+- Native `amass`, `subfinder`, `nmap` binary execution through controlled backend jobs
+- Queue + job progress tracking
+- Signed report artifacts (PDF/JSON)
+
 ### `npm` blocked in PowerShell (`npm.ps1 cannot be loaded`)
 Use:
 ```powershell
