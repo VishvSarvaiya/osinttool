@@ -58,6 +58,12 @@
     <button data-module="ssl" class="blueOnly" onclick="showModule('ssl')">SSL Analyzer</button>
     <button data-module="breach" class="blueOnly" onclick="showModule('breach')">Breach Checker</button>
     <button data-module="surface" class="blueOnly" onclick="showModule('surface')">Attack Surface Monitor</button>
+    <button data-module="aithreat" class="blueOnly" onclick="showModule('aithreat')">AI Threat Analysis</button>
+    <button data-module="intel" class="blueOnly" onclick="showModule('intel')">Threat Intel Feed</button>
+    <button data-module="darkweb" class="blueOnly" onclick="showModule('darkweb')">Dark Web Monitor</button>
+    <button data-module="multirecon" class="blueOnly" onclick="showModule('multirecon')">Multi-Target Recon</button>
+    <button data-module="autobeast" class="blueOnly" onclick="showModule('autobeast')">Auto Recon AI</button>
+    <button data-module="report" class="blueOnly" onclick="showModule('report')">Report Generator</button>
     <button data-module="logs" class="blueOnly" onclick="showModule('logs')">Log Analyzer</button>
     <button data-module="livemap" class="blueOnly" onclick="showModule('livemap')">Live Threat Map</button>
     <button data-module="threatmeter" class="blueOnly" onclick="showModule('threatmeter')">Threat Meter</button>
@@ -69,6 +75,7 @@
     <button data-module="username" class="redOnly" onclick="showModule('username')">Username Hunter</button>
     <button data-module="meta" class="redOnly" onclick="showModule('meta')">Metadata Extractor</button>
     <button data-module="stack" class="redOnly" onclick="showModule('stack')">Tech Stack Detector</button>
+    <button data-module="rtoolkit" class="redOnly" onclick="showModule('rtoolkit')">Red Toolkit</button>
     <button data-module="history" class="blueOnly" onclick="showModule('history')">Scan History</button>
     <button data-module="history" class="redOnly" onclick="showModule('history')">History</button>
     <button data-module="admin" class="adminOnly" onclick="showModule('admin')">Admin Panel</button>
@@ -80,6 +87,7 @@
       <div class="topRight">
         <span id="currentUserLabel" class="clock"></span>
         <button class="topBtn" onclick="toggleSound()" id="soundBtn">SOUND ON</button>
+        <button class="topBtn" onclick="openFirstTimeGuide(true)">GUIDE</button>
         <button class="topBtn" onclick="openTeamSelector()">TEAM</button>
         <button class="topBtn" onclick="toggleSidebar()">MENU</button>
         <button class="logoutBtn" onclick="logoutAdmin()">LOGOUT</button>
@@ -99,6 +107,12 @@
         <button class="homeCard blueOnly" onclick="showModule('ssl')">SSL Analyzer</button>
         <button class="homeCard blueOnly" onclick="showModule('breach')">Breach Checker</button>
         <button class="homeCard blueOnly" onclick="showModule('surface')">Attack Surface Monitor</button>
+        <button class="homeCard blueOnly" onclick="showModule('aithreat')">AI Threat Analysis</button>
+        <button class="homeCard blueOnly" onclick="showModule('intel')">Threat Intel Feed</button>
+        <button class="homeCard blueOnly" onclick="showModule('darkweb')">Dark Web Monitor</button>
+        <button class="homeCard blueOnly" onclick="showModule('multirecon')">Multi-Target Recon</button>
+        <button class="homeCard blueOnly" onclick="showModule('autobeast')">Auto Recon AI</button>
+        <button class="homeCard blueOnly" onclick="showModule('report')">Report Generator</button>
         <button class="homeCard blueOnly" onclick="showModule('logs')">Log Analyzer</button>
         <button class="homeCard blueOnly" onclick="showModule('livemap')">Live Threat Map</button>
         <button class="homeCard redOnly" onclick="showModule('wifi')">WiFi Audit</button>
@@ -109,6 +123,7 @@
         <button class="homeCard redOnly" onclick="showModule('username')">Username Hunter</button>
         <button class="homeCard redOnly" onclick="showModule('meta')">Metadata Extractor</button>
         <button class="homeCard redOnly" onclick="showModule('stack')">Tech Stack Detector</button>
+        <button class="homeCard redOnly" onclick="showModule('rtoolkit')">Red Toolkit</button>
         <button class="homeCard blueOnly" onclick="showModule('threatmeter')">Threat Meter</button>
         <button class="homeCard blueOnly" onclick="showModule('history')">Scan History</button>
         <button class="homeCard redOnly" onclick="showModule('history')">History</button>
@@ -351,6 +366,55 @@
       <div id="surfaceOutput" class="terminal"></div>
     </div>
 
+    <div id="aithreat" class="module blueOnly">
+      <h3>AI-Powered Threat Analysis</h3>
+      <input id="aiThreatInput" placeholder="Enter Domain or Website URL *">
+      <button onclick="scanAIThreat()">ANALYZE TARGET</button>
+      <canvas id="aiThreatGraph" width="900" height="260"></canvas>
+      <div id="aiThreatOutput" class="terminal"></div>
+    </div>
+
+    <div id="intel" class="module blueOnly">
+      <h3>Live Threat Intelligence Feed</h3>
+      <div class="dorkActions">
+        <button onclick="refreshThreatIntelFeeds()">REFRESH FEEDS</button>
+      </div>
+      <div id="intelOutput" class="terminal"></div>
+    </div>
+
+    <div id="darkweb" class="module blueOnly">
+      <h3>Dark Web Monitoring (Defensive)</h3>
+      <input id="darkwebInput" placeholder="Email / Domain / Company keyword *">
+      <button onclick="scanDarkWebMonitor()">MONITOR</button>
+      <div id="darkwebOutput" class="terminal"></div>
+    </div>
+
+    <div id="multirecon" class="module blueOnly">
+      <h3>Multi-Target Recon Dashboard</h3>
+      <textarea id="multiTargetInput" placeholder="One target per line (example.com, tesla.com, openai.com) *"></textarea>
+      <button onclick="runMultiTargetRecon()">RUN MULTI RECON</button>
+      <canvas id="multiReconGraph" width="900" height="260"></canvas>
+      <div id="multiReconOutput" class="terminal"></div>
+    </div>
+
+    <div id="autobeast" class="module blueOnly">
+      <h3>Automated Recon AI</h3>
+      <input id="autoReconInput" placeholder="Target domain/IP *">
+      <button onclick="runAutoReconAI()">RUN AUTO PIPELINE</button>
+      <div id="autoReconOutput" class="terminal"></div>
+    </div>
+
+    <div id="report" class="module blueOnly">
+      <h3>Professional Report Generator</h3>
+      <input id="reportTargetInput" placeholder="Enter target domain/IP for report *">
+      <div class="dorkActions">
+        <button onclick="generateProfessionalReport()">GENERATE REPORT</button>
+        <button onclick="downloadProfessionalReport()">DOWNLOAD HTML</button>
+        <button onclick="printProfessionalReportPdf()">EXPORT PDF</button>
+      </div>
+      <div id="reportOutput" class="terminal"></div>
+    </div>
+
     <div id="logs" class="module blueOnly">
       <h3>Log Analyzer</h3>
       <textarea id="logInput" placeholder="Paste logs here *"></textarea>
@@ -433,6 +497,28 @@
       <div id="stackOutput" class="terminal"></div>
     </div>
 
+    <div id="rtoolkit" class="module redOnly">
+      <h3>Red-Team Toolkit (Quick Access)</h3>
+      <div class="dorkTemplateGrid">
+        <a class="osintCard" href="https://github.com/laramies/theHarvester" target="_blank" rel="noopener noreferrer">
+          <div class="osintName">theHarvester</div>
+          <div class="osintCat">Recon / OSINT</div>
+          <div class="osintDesc">Emails, hosts, subdomains from public sources.</div>
+        </a>
+        <a class="osintCard" href="https://www.maltego.com/" target="_blank" rel="noopener noreferrer">
+          <div class="osintName">Maltego</div>
+          <div class="osintCat">Link Analysis</div>
+          <div class="osintDesc">Entity graphing and investigation workflows.</div>
+        </a>
+        <a class="osintCard" href="https://www.spiderfoot.net/" target="_blank" rel="noopener noreferrer">
+          <div class="osintName">SpiderFoot</div>
+          <div class="osintCat">Attack Surface / OSINT</div>
+          <div class="osintDesc">Automated OSINT collection for defensive assessments.</div>
+        </a>
+      </div>
+      <div id="rtoolkitOutput" class="terminal">Use only with authorization and legal scope.</div>
+    </div>
+
     <div id="history" class="module">
       <h3>Scan History</h3>
       <button onclick="clearHistory()">CLEAR HISTORY</button>
@@ -460,6 +546,17 @@
   <div class="mobileQuick">
     <button class="mobileQuickBtn" onclick="toggleSidebar()" aria-label="Open Menu">&#9776;</button>
     <button class="mobileQuickBtn" onclick="showModule('home')" aria-label="Go Home">HOME</button>
+  </div>
+</div>
+
+<div id="guideOverlay" class="guideOverlay hidden">
+  <div class="guideCard">
+    <h3 id="guideTitle">Welcome</h3>
+    <p id="guideText">Quick guide</p>
+    <div class="guideActions">
+      <button onclick="skipFirstTimeGuide()">SKIP</button>
+      <button onclick="nextFirstTimeGuide()" id="guideNextBtn">NEXT</button>
+    </div>
   </div>
 </div>
 

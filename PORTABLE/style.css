@@ -278,6 +278,52 @@ color:var(--muted);
 color:var(--danger);
 }
 
+.guideOverlay{
+position:fixed;
+inset:0;
+z-index:80;
+display:flex;
+align-items:center;
+justify-content:center;
+padding:20px;
+background:rgba(0,8,18,0.78);
+}
+
+.guideOverlay.hidden{
+display:none;
+}
+
+.guideCard{
+width:min(640px,100%);
+padding:20px;
+border:1px solid var(--border);
+background:linear-gradient(155deg, rgba(5,15,28,0.98), rgba(3,9,18,0.98));
+box-shadow:0 20px 60px rgba(0,0,0,0.6), 0 0 18px rgba(39,176,255,0.22);
+}
+
+.guideCard h3{
+margin:0 0 8px;
+font-family:"Orbitron", monospace;
+letter-spacing:1px;
+}
+
+.guideCard p{
+margin:0;
+color:var(--text);
+line-height:1.45;
+}
+
+.guideActions{
+display:flex;
+gap:10px;
+margin-top:14px;
+justify-content:flex-end;
+}
+
+.guideActions button{
+min-width:108px;
+}
+
 .topRight{
 display:flex;
 align-items:center;

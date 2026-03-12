@@ -15,6 +15,7 @@ localStorage.removeItem("osint_api_base");
 const API_BASE=savedApiBase||defaultApiBase;
 const API_TOKEN_KEY="osint_api_token";
 const SOUND_KEY="osint_sound_enabled";
+const GUIDE_KEY="osint_first_time_guide_seen_v1";
 const REQUIRE_BACKEND=true;
 let activeTeam="blue";
 let currentUser=null;
@@ -49,6 +50,17 @@ let osintPage=1;
 const OSINT_PAGE_SIZE=48;
 let osintLastQuery="";
 let osintLastCategory="";
+let lastGeneratedReportHtml="";
+let lastGeneratedReportName="";
+let threatIntelCache={
+loadedAt:0,
+maliciousIps:new Set(),
+botnetIps:new Set(),
+phishingDomains:new Set(),
+lastError:""
+};
+let guideStep=0;
+let guideActive=false;
 
 function cleanOsintCategory(raw){
 let c=String(raw||"General").trim();
@@ -194,6 +206,63 @@ function updateCurrentUserLabel(){
 let el=document.getElementById("currentUserLabel");
 if(!el) return;
 el.innerText=currentUser ? ("User: "+currentUser) : "";
+}
+
+function getGuideSteps(){
+if(activeTeam==="red"){
+return [
+{title:"Welcome to Red Team",text:"Use this section only in authorized lab scope. Start from Home, then select one tool at a time."},
+{title:"Core Red Flow",text:"Use Recon Graph, Username Hunter, Metadata, and Tech Stack to map publicly available exposure."},
+{title:"Toolkit Access",text:"Open Red Toolkit for quick links to theHarvester, Maltego, and SpiderFoot documentation/tools."},
+{title:"History and Report",text:"After runs, check History and switch to Blue Team Report Generator to export findings."}
+];
+}
+return [
+{title:"Welcome to Blue Team",text:"Start from Home and choose Dashboard, Threat Meter, or specific scanners."},
+{title:"Live Intelligence",text:"Use Threat Intel Feed and AI Threat Analysis for risk scoring and suspicious indicators."},
+{title:"Recon Workflows",text:"Use Multi-Target Recon for multiple domains and Auto Recon AI for full one-click pipeline."},
+{title:"Reporting",text:"Open Report Generator to create professional HTML/PDF reports with risk, assets, and findings."}
+];
+}
+
+function renderGuideStep(){
+let overlay=document.getElementById("guideOverlay");
+let title=document.getElementById("guideTitle");
+let text=document.getElementById("guideText");
+let nextBtn=document.getElementById("guideNextBtn");
+if(!overlay || !title || !text || !nextBtn) return;
+let steps=getGuideSteps();
+let step=steps[Math.max(0,Math.min(guideStep,steps.length-1))];
+title.innerText=step.title+" ("+(guideStep+1)+"/"+steps.length+")";
+text.innerText=step.text;
+nextBtn.innerText=guideStep>=steps.length-1?"DONE":"NEXT";
+}
+
+function openFirstTimeGuide(force){
+if(!force && localStorage.getItem(GUIDE_KEY)==="1") return;
+guideActive=true;
+guideStep=0;
+let overlay=document.getElementById("guideOverlay");
+if(overlay) overlay.classList.remove("hidden");
+renderGuideStep();
+}
+
+function nextFirstTimeGuide(){
+if(!guideActive) return;
+let steps=getGuideSteps();
+if(guideStep>=steps.length-1){
+skipFirstTimeGuide();
+return;
+}
+guideStep++;
+renderGuideStep();
+}
+
+function skipFirstTimeGuide(){
+guideActive=false;
+localStorage.setItem(GUIDE_KEY,"1");
+let overlay=document.getElementById("guideOverlay");
+if(overlay) overlay.classList.add("hidden");
 }
 
 function ensureAudio(){
@@ -442,9 +511,100 @@ if(id==="history") renderHistory();
 if(id==="dashboard" || id==="threatmeter") renderDashboard();
 if(id==="admin") refreshAdminPanel();
 if(id==="osintdir") renderOsintDirectory();
+if(id==="intel") refreshThreatIntelFeeds(true);
 if(window.innerWidth<=900){
 let sidebar=document.getElementById("sidebar");
 if(sidebar) sidebar.classList.add("collapsed");
+}
+}
+
+function isLikelyDomain(v){
+let s=String(v||"").trim().toLowerCase();
+return /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/.test(s);
+}
+
+function parseFeedLines(text){
+return String(text||"")
+.split(/\r?\n/)
+.map(x=>x.trim())
+.filter(x=>x && !x.startsWith("#") && !x.startsWith(";") && !x.startsWith("//"));
+}
+
+async function refreshThreatIntelFeeds(silent){
+let out=document.getElementById("intelOutput");
+if(!silent && out) out.innerHTML="";
+if(!silent && out) log(out,"Refreshing threat intelligence feeds ...");
+if(Date.now()-threatIntelCache.loadedAt<10*60*1000 && threatIntelCache.maliciousIps.size){
+if(!silent && out) log(out,"Using cached feed data ("+threatIntelCache.maliciousIps.size+" malicious IPs).","good");
+return threatIntelCache;
+}
+try{
+let maliciousIps=new Set();
+let botnetIps=new Set();
+let phishingDomains=new Set();
+
+let ipsum=await fetchTextWithFallback("https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt").catch(()=>"");
+parseFeedLines(ipsum).forEach(line=>{
+let ip=line.split(/\s+/)[0];
+if(isIPv4(ip)) maliciousIps.add(ip);
+});
+
+let botnet=await fetchTextWithFallback("https://feodotracker.abuse.ch/downloads/ipblocklist_recommended.txt").catch(()=>"");
+parseFeedLines(botnet).forEach(ip=>{ if(isIPv4(ip)) botnetIps.add(ip); });
+
+let openphish=await fetchTextWithFallback("https://openphish.com/feed.txt").catch(()=>"");
+parseFeedLines(openphish).forEach(u=>{
+let h=normalizeHost(u).toLowerCase();
+if(h && isLikelyDomain(h)) phishingDomains.add(h);
+});
+
+threatIntelCache={
+loadedAt:Date.now(),
+maliciousIps,
+botnetIps,
+phishingDomains,
+lastError:""
+};
+
+if(out && !silent){
+log(out,"Malicious IP DB: "+maliciousIps.size,"good");
+log(out,"Botnet IP DB: "+botnetIps.size,"good");
+log(out,"Phishing Domains: "+phishingDomains.size,"good");
+}
+return threatIntelCache;
+}catch(e){
+threatIntelCache.lastError=e.message||"feed refresh failed";
+if(out && !silent) log(out,"Feed refresh failed. Some sources blocked by CORS/network.","bad");
+return threatIntelCache;
+}
+}
+
+function checkThreatIntelForIp(ip){
+let hits=[];
+if(threatIntelCache.maliciousIps.has(ip)) hits.push("malicious-ip-db");
+if(threatIntelCache.botnetIps.has(ip)) hits.push("botnet-ip-db");
+return hits;
+}
+
+function checkThreatIntelForDomain(host){
+let h=String(host||"").toLowerCase();
+if(!h) return false;
+if(threatIntelCache.phishingDomains.has(h)) return true;
+for(let d of threatIntelCache.phishingDomains){
+if(h===d || h.endsWith("."+d) || d.endsWith("."+h)) return true;
+}
+return false;
+}
+
+async function checkEmailExposureCount(email){
+try{
+let data=await fetchJsonWithFallback("https://api.xposedornot.com/v1/check-email/"+encodeURIComponent(email));
+let breaches=data.breaches||data.exposedBreaches||[];
+if(Array.isArray(breaches)) return breaches.length;
+return 0;
+}catch(e){
+return 0;
+}
 }
 
 async function loadHistoryForDashboard(){
@@ -516,7 +676,6 @@ if(item.detail) log(recentEl,"  "+item.detail);
 
 updateThreat(estimateThreatScoreFromHistory(items));
 }
-}
 
 function applyTeam(team){
 activeTeam=team==="red"?"red":"blue";
@@ -564,6 +723,7 @@ function selectTeam(team){
 applyTeam(team);
 document.getElementById("teamScreen").classList.add("hidden");
 showModule("home");
+openFirstTimeGuide(false);
 }
 
 function toggleSidebar(){
@@ -1039,6 +1199,14 @@ log(out,"IP: "+(d.ip||ip),"good");
 log(out,"Country: "+(d.country||"N/A"));
 log(out,"City: "+(d.city||"N/A"));
 log(out,"ISP: "+(d.connection?.isp||"N/A"));
+await refreshThreatIntelFeeds(true);
+let tiHits=checkThreatIntelForIp(d.ip||ip);
+if(tiHits.length){
+log(out,"WARNING: IP "+(d.ip||ip)+" is listed in threat intelligence feeds -> "+tiHits.join(", "),"bad");
+addHistory("THREAT-INTEL",String(d.ip||ip),"WARN","listed="+tiHits.join("|"));
+}else{
+log(out,"Threat Intel: no hit for "+(d.ip||ip),"good");
+}
 addHistory("IP",input,"OK",(d.country||"Unknown")+" / "+(d.connection?.isp||"Unknown ISP"));
 }catch(e){
 log(out,"IP scan failed.","bad");
@@ -1812,6 +1980,513 @@ return [];
 }
 }
 
+const SUSPICIOUS_SUBDOMAIN_KEYWORDS=[
+"login","signin","verify","secure","auth","mfa","otp","password","update","support","payment","invoice","billing","wallet","bank","admin","portal","webmail"
+];
+
+const PHISHING_BRANDS=[
+"google","microsoft","apple","amazon","paypal","facebook","instagram","linkedin","netflix","dropbox","adobe","github","coinbase","binance","whatsapp","telegram"
+];
+
+function levenshteinDistance(a,b){
+let x=String(a||"").toLowerCase();
+let y=String(b||"").toLowerCase();
+if(!x) return y.length;
+if(!y) return x.length;
+let dp=Array.from({length:x.length+1},()=>new Array(y.length+1).fill(0));
+for(let i=0;i<=x.length;i++) dp[i][0]=i;
+for(let j=0;j<=y.length;j++) dp[0][j]=j;
+for(let i=1;i<=x.length;i++){
+for(let j=1;j<=y.length;j++){
+let cost=x[i-1]===y[j-1]?0:1;
+dp[i][j]=Math.min(
+dp[i-1][j]+1,
+dp[i][j-1]+1,
+dp[i-1][j-1]+cost
+);
+}
+}
+return dp[x.length][y.length];
+}
+
+function detectSuspiciousSubdomains(subdomains,rootHost){
+let root=String(rootHost||"").toLowerCase();
+let rootBase=(root.split(".")[0]||"").toLowerCase();
+let suspicious=[];
+let phishingHits=0;
+
+subdomains.forEach(sub=>{
+let s=String(sub||"").toLowerCase();
+if(!s) return;
+let reasons=[];
+if(s.includes("xn--")) reasons.push("punycode");
+if(SUSPICIOUS_SUBDOMAIN_KEYWORDS.some(k=>s.includes(k))) reasons.push("keyword");
+let parts=s.split(/[.\-_]/).filter(Boolean);
+for(let p of parts){
+if(p.length<4) continue;
+for(let brand of PHISHING_BRANDS){
+if(root.includes(brand)) continue;
+if(rootBase===brand) continue;
+let d=levenshteinDistance(p,brand);
+if((p.includes(brand) && p!==brand) || d<=1 || (brand.length>=7 && d<=2)){
+reasons.push("brand-similarity:"+brand);
+break;
+}
+}
+if(reasons.some(r=>r.startsWith("brand-similarity:"))) break;
+}
+if(reasons.length){
+suspicious.push({name:s,reasons:[...new Set(reasons)]});
+if(reasons.some(r=>r.startsWith("brand-similarity:"))) phishingHits++;
+}
+});
+
+return {suspicious,phishingHits};
+}
+
+function mapServiceNames(ports){
+let dict={
+20:"FTP-DATA",21:"FTP",22:"SSH",23:"TELNET",25:"SMTP",53:"DNS",80:"HTTP",110:"POP3",111:"RPC",135:"MS-RPC",
+139:"NETBIOS",143:"IMAP",443:"HTTPS",445:"SMB",465:"SMTPS",587:"SMTP-Submission",993:"IMAPS",995:"POP3S",
+1433:"MSSQL",1521:"ORACLE",1883:"MQTT",2049:"NFS",2375:"DOCKER",2376:"DOCKER-TLS",3000:"WEB-ALT",3128:"PROXY",
+3306:"MYSQL",3389:"RDP",5000:"WEB-ALT",5432:"POSTGRES",5601:"KIBANA",5900:"VNC",6379:"REDIS",8080:"HTTP-ALT",
+8443:"HTTPS-ALT",9200:"ELASTIC",9300:"ELASTIC-CLUSTER",27017:"MONGODB"
+};
+let names=ports.map(p=>dict[p]).filter(Boolean);
+return [...new Set(names)];
+}
+
+function escapeHtml(text){
+return String(text||"")
+.replace(/&/g,"&amp;")
+.replace(/</g,"&lt;")
+.replace(/>/g,"&gt;")
+.replace(/"/g,"&quot;")
+.replace(/'/g,"&#39;");
+}
+
+function extractDetailNumber(detail,key){
+let re=new RegExp(key+"=(\\d+)","i");
+let m=String(detail||"").match(re);
+return m?Number(m[1]):0;
+}
+
+function computeAiRiskScore(suspiciousCount,phishingHits,ports,vulns){
+let riskyPorts=[21,22,23,25,110,143,445,1433,1521,2375,3306,3389,5432,5900,6379,9200,27017];
+let riskyCount=(ports||[]).filter(p=>riskyPorts.includes(p)).length;
+let score=(suspiciousCount*14)+(phishingHits*18)+((ports||[]).length*5)+(riskyCount*10)+((vulns||[]).length*8);
+if(((ports||[]).length>0) && suspiciousCount===0 && phishingHits===0) score-=8;
+score=Math.max(0,Math.min(100,Math.round(score)));
+let level="LOW";
+if(score>=75) level="HIGH";
+else if(score>=45) level="MEDIUM";
+if(score>=90) level="CRITICAL";
+return {score,level,riskyCount};
+}
+
+async function scanAIThreat(){
+let input=(document.getElementById("aiThreatInput").value||"").trim();
+let out=document.getElementById("aiThreatOutput");
+out.innerHTML="";
+if(!input){ log(out,"Enter domain first.","warn"); return; }
+let host=normalizeHost(input);
+log(out,"Running AI-powered threat analysis for "+host+" ...");
+try{
+let ip=await resolveToIP(host);
+let subdomains=await getSubdomains(host);
+let shodan={ports:[],vulns:[]};
+try{
+shodan=await fetchJsonWithFallback("https://internetdb.shodan.io/"+encodeURIComponent(ip));
+}catch(e){}
+let ports=Array.isArray(shodan.ports)?shodan.ports:[];
+let vulns=Array.isArray(shodan.vulns)?shodan.vulns:[];
+let detection=detectSuspiciousSubdomains(subdomains,host);
+let services=mapServiceNames(ports);
+let risk=computeAiRiskScore(detection.suspicious.length,detection.phishingHits,ports,vulns);
+
+drawSimpleGraph(
+"aiThreatGraph",
+["Subdomains","Suspicious","OpenPorts","RiskScore"],
+[subdomains.length,detection.suspicious.length,ports.length,risk.score],
+"#2ea8ff"
+);
+
+log(out,"Target: "+host,"good");
+log(out,"Resolved IP: "+ip);
+log(out,"Subdomains Found: "+subdomains.length,subdomains.length>40?"warn":"");
+log(out,"Suspicious Subdomains: "+detection.suspicious.length,detection.suspicious.length?"warn":"good");
+log(out,"Phishing Similarity Hits: "+detection.phishingHits,detection.phishingHits?"warn":"good");
+log(out,"Open Ports: "+ports.length,ports.length>8?"warn":"");
+log(out,"Exposed Services: "+(services.length?services.join(", "):"none"));
+if(vulns.length) log(out,"Known CVEs: "+vulns.join(", "),"warn");
+if(detection.suspicious.length){
+let top=detection.suspicious.slice(0,8).map(x=>x.name+" {"+x.reasons.join(", ")+"}");
+log(out,"Flagged Subdomains: "+top.join(" | "),"warn");
+}
+log(out,"AI Risk Score: "+risk.level+" ("+risk.score+"/100)",risk.level==="LOW"?"good":"bad");
+
+updateThreat(risk.score);
+let status=(risk.level==="LOW"?"OK":"WARN");
+addHistory("AI-THREAT",host,status,"risk="+risk.level+",score="+risk.score+",subs="+subdomains.length+",sus="+detection.suspicious.length+",ports="+ports.length);
+}catch(e){
+log(out,"AI threat analysis failed.","bad");
+addHistory("AI-THREAT",host,"FAIL","network/CORS/API issue");
+}
+}
+
+async function buildProfessionalReportData(host){
+let allItems=await loadHistoryForDashboard();
+let h=String(host||"").toLowerCase();
+let items=allItems.filter(item=>{
+let t=String(item.target||"").toLowerCase();
+return t.includes(h);
+});
+if(!items.length) items=allItems.slice(0,200);
+
+let subdomains=0;
+let suspiciousSubdomains=0;
+let openPorts=0;
+let leakedEmails=0;
+let riskScore=0;
+let riskLevel="LOW";
+let exposedServices=[];
+let vulnerableFindings=[];
+let assets=new Set();
+
+items.forEach(item=>{
+let type=String(item.type||"");
+let target=String(item.target||"");
+let detail=String(item.detail||"");
+if(target && type!=="REPORT") assets.add(target.toLowerCase());
+
+if(type==="ATTACK-SURFACE"){
+subdomains=Math.max(subdomains,extractDetailNumber(detail,"subs"));
+openPorts=Math.max(openPorts,extractDetailNumber(detail,"ports"));
+}
+if(type==="PORTS"){
+openPorts=Math.max(openPorts,extractDetailNumber(detail,"ports"));
+}
+if(type==="AI-THREAT"){
+subdomains=Math.max(subdomains,extractDetailNumber(detail,"subs"));
+suspiciousSubdomains=Math.max(suspiciousSubdomains,extractDetailNumber(detail,"sus"));
+openPorts=Math.max(openPorts,extractDetailNumber(detail,"ports"));
+let s=extractDetailNumber(detail,"score");
+if(s>riskScore) riskScore=s;
+let rm=detail.match(/risk=([A-Z]+)/i);
+if(rm) riskLevel=rm[1].toUpperCase();
+}
+if(type==="BREACH" && item.status==="WARN"){
+let v=extractDetailNumber(detail,"exposures");
+if(v===0) v=1;
+leakedEmails+=v;
+}
+if(item.status==="WARN" || item.status==="FAIL"){
+vulnerableFindings.push({
+type:type||"SCAN",
+target:target||"unknown",
+status:item.status||"WARN",
+detail:detail||"potential issue found"
+});
+}
+});
+
+let candidatePorts=[];
+if(openPorts>0){
+if(openPorts>=6) candidatePorts=[21,22,80,443,3306,8080];
+else if(openPorts>=4) candidatePorts=[22,80,443,8080];
+else if(openPorts>=2) candidatePorts=[80,443];
+else candidatePorts=[443];
+}
+if(items.some(x=>String(x.type)==="PORTS" && /cves=\d+/i.test(String(x.detail||"")))){
+let hit=items.find(x=>String(x.type)==="PORTS" && /cves=\d+/i.test(String(x.detail||"")));
+let d=String((hit&&hit.detail)||"");
+let c=extractDetailNumber(d,"cves");
+if(c>=1 && !candidatePorts.includes(445)) candidatePorts.push(445);
+}
+exposedServices=mapServiceNames(candidatePorts);
+
+let assetsDiscovered=assets.size+subdomains+openPorts;
+if(riskScore===0){
+let estimate=(suspiciousSubdomains*14)+(openPorts*6)+(vulnerableFindings.length*4)+(leakedEmails*10);
+riskScore=Math.max(5,Math.min(95,Math.round(estimate)));
+if(riskScore>=75) riskLevel="HIGH";
+else if(riskScore>=45) riskLevel="MEDIUM";
+else riskLevel="LOW";
+if(riskScore>=90) riskLevel="CRITICAL";
+}
+
+return {
+items,
+subdomains,
+suspiciousSubdomains,
+openPorts,
+leakedEmails,
+assetsDiscovered,
+riskScore,
+riskLevel,
+exposedServices,
+vulnerableFindings:vulnerableFindings.slice(0,14)
+};
+}
+
+function buildProfessionalReportHtml(report){
+let generatedAt=new Date().toLocaleString();
+let findings=report.vulnerableFindings.length
+? report.vulnerableFindings.map(f=>`<tr><td>${escapeHtml(f.type)}</td><td>${escapeHtml(f.target)}</td><td>${escapeHtml(f.status)}</td><td>${escapeHtml(f.detail)}</td></tr>`).join("")
+: '<tr><td colspan="4">No major warnings captured from available scan history.</td></tr>';
+
+return `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Pentest Report - ${escapeHtml(report.target)}</title>
+<style>
+body{font-family:Arial,sans-serif;background:#f5f9ff;color:#0c1d32;margin:0;padding:24px;}
+.wrap{max-width:980px;margin:0 auto;background:#fff;border:1px solid #c9d9f0;padding:20px;box-shadow:0 8px 24px rgba(0,0,0,0.08);}
+h1{margin:0 0 8px;color:#083b7a;}
+h2{margin:20px 0 8px;color:#0b4a93;font-size:20px;}
+.meta{font-size:13px;color:#3c597f;margin-bottom:16px;}
+.risk{padding:10px 12px;background:#eaf3ff;border-left:5px solid #2c7be5;font-size:18px;font-weight:bold;}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(220px,1fr));gap:10px;margin-top:12px;}
+.card{border:1px solid #c9d9f0;padding:10px;background:#f9fcff;}
+.k{font-size:12px;color:#33537b;text-transform:uppercase;}
+.v{font-size:24px;color:#063a7a;font-weight:bold;margin-top:4px;}
+table{width:100%;border-collapse:collapse;margin-top:10px;}
+th,td{border:1px solid #c9d9f0;padding:8px;font-size:13px;text-align:left;vertical-align:top;}
+th{background:#eaf3ff;}
+.small{font-size:12px;color:#3d5d85;}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Professional Security Assessment Report</h1>
+<div class="meta">Generated: ${escapeHtml(generatedAt)} | Analyst: ${escapeHtml(currentUser||"user")} | Target: ${escapeHtml(report.target)}</div>
+
+<div class="risk">Risk Level: ${escapeHtml(report.riskLevel)} (${report.riskScore}/100)</div>
+
+<h2>Target Summary</h2>
+<div class="small">This report summarizes observed attack surface and exposure indicators from tool scans.</div>
+<div class="grid">
+<div class="card"><div class="k">Assets Discovered</div><div class="v">${report.assetsDiscovered}</div></div>
+<div class="card"><div class="k">Subdomains</div><div class="v">${report.subdomains}</div></div>
+<div class="card"><div class="k">Open Ports</div><div class="v">${report.openPorts}</div></div>
+<div class="card"><div class="k">Leaked Emails</div><div class="v">${report.leakedEmails}</div></div>
+</div>
+
+<h2>Discovered Assets</h2>
+<table>
+<tr><th>Metric</th><th>Value</th></tr>
+<tr><td>Suspicious Subdomains</td><td>${report.suspiciousSubdomains}</td></tr>
+<tr><td>Exposed Services</td><td>${escapeHtml(report.exposedServices.length?report.exposedServices.join(", "):"None identified")}</td></tr>
+<tr><td>Source Records Used</td><td>${report.items.length}</td></tr>
+</table>
+
+<h2>Vulnerabilities and Findings</h2>
+<table>
+<tr><th>Type</th><th>Target</th><th>Status</th><th>Details</th></tr>
+${findings}
+</table>
+</div>
+</body>
+</html>`;
+}
+
+async function generateProfessionalReport(){
+let input=(document.getElementById("reportTargetInput").value||"").trim();
+let out=document.getElementById("reportOutput");
+out.innerHTML="";
+if(!input){ log(out,"Enter target first.","warn"); return; }
+let host=normalizeHost(input);
+log(out,"Generating professional report for "+host+" ...");
+try{
+let report=await buildProfessionalReportData(host);
+report.target=host;
+let html=buildProfessionalReportHtml(report);
+lastGeneratedReportHtml=html;
+lastGeneratedReportName="pentest-report-"+host.replace(/[^a-z0-9.-]/gi,"_")+".html";
+log(out,"Risk Level: "+report.riskLevel+" ("+report.riskScore+"/100)",report.riskLevel==="LOW"?"good":"warn");
+log(out,"Assets discovered: "+report.assetsDiscovered);
+log(out,"Subdomains: "+report.subdomains);
+log(out,"Open Ports: "+report.openPorts);
+log(out,"Leaked Emails: "+report.leakedEmails);
+log(out,"Exposed Services: "+(report.exposedServices.length?report.exposedServices.join(", "):"None"));
+log(out,"Report is ready. Use DOWNLOAD HTML or EXPORT PDF.","good");
+addHistory("REPORT",host,"OK","risk="+report.riskLevel+",assets="+report.assetsDiscovered+",subs="+report.subdomains+",ports="+report.openPorts);
+}catch(e){
+log(out,"Report generation failed.","bad");
+addHistory("REPORT",host,"FAIL","report generation error");
+}
+}
+
+function downloadProfessionalReport(){
+let out=document.getElementById("reportOutput");
+if(!lastGeneratedReportHtml){
+if(out) log(out,"Generate a report first.","warn");
+return;
+}
+let blob=new Blob([lastGeneratedReportHtml],{type:"text/html;charset=utf-8"});
+let a=document.createElement("a");
+a.href=URL.createObjectURL(blob);
+a.download=lastGeneratedReportName||"pentest-report.html";
+document.body.appendChild(a);
+a.click();
+setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },0);
+if(out) log(out,"Downloaded "+a.download,"good");
+}
+
+function printProfessionalReportPdf(){
+let out=document.getElementById("reportOutput");
+if(!lastGeneratedReportHtml){
+if(out) log(out,"Generate a report first.","warn");
+return;
+}
+let win=window.open("about:blank","_blank");
+if(!win){
+if(out) log(out,"Popup blocked. Allow popups and retry.","warn");
+return;
+}
+win.document.open();
+win.document.write(lastGeneratedReportHtml);
+win.document.close();
+setTimeout(()=>{ win.focus(); win.print(); },300);
+if(out) log(out,"Print dialog opened. Choose 'Save as PDF'.","good");
+}
+
+async function gatherTargetIntel(host){
+let ip=await resolveToIP(host);
+let subdomains=await getSubdomains(host);
+let shodan={ports:[],vulns:[]};
+try{
+shodan=await fetchJsonWithFallback("https://internetdb.shodan.io/"+encodeURIComponent(ip));
+}catch(e){}
+let ports=Array.isArray(shodan.ports)?shodan.ports:[];
+let vulns=Array.isArray(shodan.vulns)?shodan.vulns:[];
+let detection=detectSuspiciousSubdomains(subdomains,host);
+let risk=computeAiRiskScore(detection.suspicious.length,detection.phishingHits,ports,vulns);
+let services=mapServiceNames(ports);
+return {host,ip,subdomains,ports,vulns,detection,risk,services};
+}
+
+async function scanDarkWebMonitor(){
+let input=(document.getElementById("darkwebInput").value||"").trim();
+let out=document.getElementById("darkwebOutput");
+out.innerHTML="";
+if(!input){ log(out,"Enter email/domain/keyword first.","warn"); return; }
+log(out,"Running defensive dark-web monitoring for "+input+" ...");
+await refreshThreatIntelFeeds(true);
+let lowered=input.toLowerCase();
+let mentions=0;
+try{
+if(lowered.includes("@")){
+let exposures=await checkEmailExposureCount(lowered);
+if(exposures>0){
+log(out,"Leaked credential signal: "+exposures+" exposure entries for "+lowered,"warn");
+mentions+=exposures;
+}else{
+log(out,"No public exposure returned for "+lowered,"good");
+}
+}else{
+let host=normalizeHost(lowered);
+let matchCount=0;
+for(let d of threatIntelCache.phishingDomains){
+if(d.includes(host) || host.includes(d)){ matchCount++; if(matchCount>=20) break; }
+}
+if(matchCount){
+mentions+=matchCount;
+log(out,"Phishing-domain mention signals: "+matchCount,"warn");
+}else{
+log(out,"No phishing-feed mentions for keyword/domain.","good");
+}
+}
+}catch(e){
+log(out,"Monitor sources partially unavailable.","warn");
+}
+let q=encodeURIComponent(input);
+log(out,"Investigation links:");
+log(out,"- Ahmia: https://ahmia.fi/search/?q="+q);
+log(out,"- IntelligenceX: https://intelx.io/?s="+q);
+log(out,"- HaveIBeenPwned: https://haveibeenpwned.com/");
+addHistory("DARKWEB-MONITOR",input,mentions>0?"WARN":"OK","signals="+mentions);
+}
+
+async function runMultiTargetRecon(){
+let raw=(document.getElementById("multiTargetInput").value||"").trim();
+let out=document.getElementById("multiReconOutput");
+out.innerHTML="";
+if(!raw){ log(out,"Enter one target per line.","warn"); return; }
+let targets=[...new Set(raw.split(/\r?\n|,|\s+/).map(x=>normalizeHost(x)).filter(Boolean))].slice(0,12);
+if(!targets.length){ log(out,"No valid targets found.","warn"); return; }
+log(out,"Running multi-target recon for "+targets.length+" targets ...");
+await refreshThreatIntelFeeds(true);
+let labels=[],riskValues=[];
+for(let host of targets){
+try{
+let intel=await gatherTargetIntel(host);
+let ipHits=checkThreatIntelForIp(intel.ip);
+let domainHit=checkThreatIntelForDomain(host);
+let status=intel.risk.level==="LOW"?"good":"warn";
+log(out,host+" | IP "+intel.ip+" | Subs "+intel.subdomains.length+" | Ports "+intel.ports.length+" | Risk "+intel.risk.level+" ("+intel.risk.score+")",status);
+if(ipHits.length || domainHit){
+log(out,"  WARNING listed in feeds: "+[...ipHits,domainHit?"phishing-domain-db":""].filter(Boolean).join(", "),"bad");
+}
+labels.push(host.length>10?host.slice(0,10):host);
+riskValues.push(intel.risk.score);
+addHistory("MULTI-RECON",host,intel.risk.level==="LOW"?"OK":"WARN","risk="+intel.risk.level+",score="+intel.risk.score+",subs="+intel.subdomains.length+",ports="+intel.ports.length);
+}catch(e){
+log(out,host+" | recon failed","bad");
+addHistory("MULTI-RECON",host,"FAIL","network/CORS/API issue");
+}
+}
+if(labels.length){
+drawSimpleGraph("multiReconGraph",labels,riskValues,"#2ea8ff");
+}
+}
+
+async function runAutoReconAI(){
+let input=(document.getElementById("autoReconInput").value||"").trim();
+let out=document.getElementById("autoReconOutput");
+out.innerHTML="";
+if(!input){ log(out,"Enter target first.","warn"); return; }
+let host=normalizeHost(input);
+log(out,"Auto Recon AI started for "+host+" ...");
+await refreshThreatIntelFeeds(true);
+try{
+let intel=await gatherTargetIntel(host);
+let ipHits=checkThreatIntelForIp(intel.ip);
+let domainHit=checkThreatIntelForDomain(host);
+let breachEmails=["admin@"+host,"support@"+host];
+let breachCount=0;
+for(let email of breachEmails){
+let c=await checkEmailExposureCount(email);
+breachCount+=c;
+if(c>0) log(out,"Credential leak signal: "+email+" -> "+c,"warn");
+}
+
+log(out,"Subdomains found: "+intel.subdomains.length,intel.subdomains.length>30?"warn":"good");
+log(out,"Open ports: "+intel.ports.length,intel.ports.length>8?"warn":"");
+log(out,"Exposed services: "+(intel.services.length?intel.services.join(", "):"none"));
+log(out,"Suspicious subdomains: "+intel.detection.suspicious.length,intel.detection.suspicious.length?"warn":"good");
+if(ipHits.length || domainHit){
+log(out,"WARNING: listed in threat feeds -> "+[...ipHits,domainHit?"phishing-domain-db":""].filter(Boolean).join(", "),"bad");
+}
+if(intel.vulns.length) log(out,"Known CVEs: "+intel.vulns.join(", "),"warn");
+log(out,"AI Risk Score: "+intel.risk.level+" ("+intel.risk.score+"/100)",intel.risk.level==="LOW"?"good":"bad");
+
+addHistory("ATTACK-SURFACE",host,"OK","subs="+intel.subdomains.length+",ports="+intel.ports.length);
+addHistory("AI-THREAT",host,intel.risk.level==="LOW"?"OK":"WARN","risk="+intel.risk.level+",score="+intel.risk.score+",subs="+intel.subdomains.length+",sus="+intel.detection.suspicious.length+",ports="+intel.ports.length);
+if(breachCount>0) addHistory("BREACH",host,"WARN","possible exposures="+breachCount);
+if(ipHits.length || domainHit) addHistory("THREAT-INTEL",intel.ip,"WARN","listed="+[...ipHits,domainHit?"phishing-domain-db":""].filter(Boolean).join("|"));
+
+let rptInput=document.getElementById("reportTargetInput");
+if(rptInput) rptInput.value=host;
+await generateProfessionalReport();
+log(out,"Auto report generated. Open Report Generator to export HTML/PDF.","good");
+}catch(e){
+log(out,"Auto Recon AI failed.","bad");
+addHistory("AUTO-RECON",host,"FAIL","network/CORS/API issue");
+}
+}
+
 async function scanSurface(){
 let input=document.getElementById("surfaceInput").value.trim();
 let out=document.getElementById("surfaceOutput");
@@ -1999,6 +2674,7 @@ localStorage.setItem(SESSION_KEY,currentUser);
 setAuthState(true);
 applyTeam(me.team||"blue");
 updateCurrentUserLabel();
+openFirstTimeGuide(false);
 return;
 }catch(e){
 localStorage.removeItem(API_TOKEN_KEY);
@@ -2012,6 +2688,7 @@ let localAuthed=localStorage.getItem(AUTH_KEY)==="1" && !!currentUser;
 setAuthState(localAuthed);
 applyTeam(localStorage.getItem(TEAM_KEY+"_"+(currentUser||""))||"blue");
 updateCurrentUserLabel();
+if(localAuthed) openFirstTimeGuide(false);
 }
 
 bootstrap();

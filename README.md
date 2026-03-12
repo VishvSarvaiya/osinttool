@@ -24,6 +24,12 @@ Unified Blue Team + Red Team (safe simulation) web console with:
 - SSL Analyzer
 - Breach Checker
 - Attack Surface Monitor (Graph)
+- AI Threat Analysis
+- Live Threat Intel Feed
+- Dark Web Monitor (defensive)
+- Multi-Target Recon Dashboard
+- Automated Recon AI
+- Professional Report Generator (HTML/PDF)
 - Log Analyzer
 - Live Threat Map
 - Scan History
@@ -38,12 +44,13 @@ Unified Blue Team + Red Team (safe simulation) web console with:
 - Username Hunter
 - Metadata Extractor
 - Tech Stack Detector
+- Red Toolkit (quick links)
 - History
 
 ### Tool Counts (Current Build)
-- Blue Team menu tools: `15`
-- Red Team menu tools: `9`
-- Core tools total (Blue + Red): `24`
+- Blue Team menu tools: `21`
+- Red Team menu tools: `10`
+- Core tools total (Blue + Red): `31`
 - OSINT Directory entries: `1361`
 
 ### Admin Features
@@ -130,6 +137,19 @@ If backend is not available:
 
 ## 7. Tool Usage Guide
 
+## 7.0 First-Time In-App Guide
+
+When a user logs in for the first time, the app shows an onboarding guide overlay:
+- Step-by-step flow for Blue Team or Red Team
+- Tool usage direction (what to run first)
+- Reporting/export guidance
+
+Manual open:
+- Click `GUIDE` button in top bar.
+
+Guide state:
+- Saved in browser local storage (`osint_first_time_guide_seen_v1`).
+
 ## 7.1 Blue Team
 
 ### IP Intel
@@ -165,6 +185,55 @@ Output: possible public breach exposure result
 ### Attack Surface Monitor
 Input: domain/URL  
 Output: graph + summary based on subdomains/ports/cves signals
+
+### AI Threat Analysis
+Input: domain/URL  
+Output:
+- subdomains found
+- suspicious subdomain detection
+- phishing similarity hits
+- open ports + exposed services
+- AI risk score (LOW/MEDIUM/HIGH/CRITICAL)
+
+### Live Threat Intel Feed
+Sources (best-effort, depending on CORS/network):
+- malicious IP database
+- botnet IP list
+- phishing domain feed
+
+Also integrated into IP Intel:
+- flags warning if scanned IP appears in feed data.
+
+### Dark Web Monitor (Defensive)
+Input: email/domain/keyword  
+Output:
+- public leak signal checks (where available)
+- phishing mention indicators
+- investigation links for analyst workflow
+
+### Multi-Target Recon Dashboard
+Input: multiple targets (one per line)  
+Output:
+- per-target IP, subdomains, open ports, risk score
+- dashboard graph of risk by target
+
+### Automated Recon AI
+Input: target domain/IP  
+Pipeline:
+- subdomain discovery
+- port/service intel
+- threat-feed matching
+- breach signal checks
+- AI risk scoring
+- auto-create report-ready data
+
+### Professional Report Generator
+Input: target domain/IP  
+Output:
+- professional assessment report (HTML)
+- export as HTML download
+- export as PDF via print dialog (Save as PDF)
+- includes target summary, discovered assets, findings, risk score
 
 ### Log Analyzer
 Input: pasted logs  
@@ -207,6 +276,12 @@ Extracts title/description/generator from web page HTML.
 ### Tech Stack Detector
 Basic fingerprinting for common web technologies from page source.
 
+### Red Toolkit
+Quick-access links:
+- theHarvester
+- Maltego
+- SpiderFoot
+
 ## 7.3 Admin Panel
 
 - `REFRESH USERS`: list accounts
@@ -227,6 +302,7 @@ Basic fingerprinting for common web technologies from page source.
 
 ### Local mode
 - Users/history/team/session in browser `localStorage`
+- First-time guide completion flag in browser `localStorage`
 
 ## 9. Security Notes
 
