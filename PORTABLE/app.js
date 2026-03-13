@@ -2126,6 +2126,40 @@ ctx.fillText(labels[i],x,h-16);
 }
 }
 
+function explainSslGrade(grade){
+let g=String(grade||"N/A").toUpperCase();
+if(g==="A+") return "Very secure SSL/TLS configuration.";
+if(g==="A") return "Secure SSL/TLS configuration.";
+if(g==="A-" || g==="B") return "Generally secure, but there is room for improvement.";
+if(g==="C" || g==="D") return "HTTPS is active, but the configuration should be improved.";
+if(g==="E" || g==="F") return "SSL/TLS configuration is insecure.";
+return "Grade information is unavailable or incomplete.";
+}
+
+function explainIssuerName(name){
+let value=String(name||"").trim();
+if(!value) return "Certificate authority details unavailable.";
+if(/Let's Encrypt/i.test(value)) return value+" -> trusted free certificate provider, usually used with 90-day auto-renew certificates.";
+if(/Google Trust Services/i.test(value)) return value+" -> trusted certificate authority operated by Google.";
+if(/DigiCert/i.test(value)) return value+" -> trusted commercial certificate authority.";
+if(/Sectigo|Comodo/i.test(value)) return value+" -> trusted public certificate authority.";
+return value+" -> certificate issued by a recognized certificate authority if accepted by browsers.";
+}
+
+function sslOverallInterpretation(details){
+if(details.mode==="grade"){
+let grade=String(details.grade||"N/A").toUpperCase();
+if(grade==="A+" || grade==="A") return "Overall interpretation: your site appears secure and no direct SSL problem is indicated.";
+if(grade==="A-" || grade==="B") return "Overall interpretation: your site is secure, but further hardening may improve posture.";
+if(grade==="C" || grade==="D" || grade==="E" || grade==="F") return "Overall interpretation: your site uses HTTPS, but the SSL/TLS configuration needs attention.";
+return "Overall interpretation: SSL/TLS is present, but full grading details are not available.";
+}
+if(details.mode==="ct"){
+return "Overall interpretation: HTTPS appears active, certificates are visible in public logs, and the fallback data does not indicate a direct security problem by itself.";
+}
+return "Overall interpretation: SSL/TLS result is inconclusive because external providers were unavailable.";
+}
+
 async function scanSSL(){
 let input=document.getElementById("sslInput").value.trim();
 let out=document.getElementById("sslOutput");
@@ -2139,6 +2173,7 @@ for(let attempt=1;attempt<=4;attempt++){
 let data=await fetchJsonWithFallback("https://api.ssllabs.com/api/v3/analyze?host="+encodeURIComponent(host)+"&publish=off&all=done&fromCache=on");
 if(data.status) log(out,"SSL Labs status: "+data.status+" (try "+attempt+"/4)");
 if(Array.isArray(data.endpoints) && data.endpoints.length){
+let topGrade=data.endpoints.map(e=>e.grade||e.gradeTrustIgnored||"N/A")[0]||"N/A";
 data.endpoints.forEach(e=>{
 let grade=e.grade||e.gradeTrustIgnored||"N/A";
 let cls=(grade==="A+"||grade==="A")?"good":"warn";
@@ -2148,6 +2183,11 @@ let p=e.details.protocols.map(x=>x.name+"/"+x.version).slice(0,4).join(", ");
 log(out,"  Protocols: "+p);
 }
 });
+log(out,"1. SSL/TLS check started for "+host+".","good");
+log(out,"2. Live SSL Labs grade: "+topGrade+".",(topGrade==="A+"||topGrade==="A")?"good":"warn");
+log(out,"   Meaning: "+explainSslGrade(topGrade));
+log(out,"3. The SSL Labs result is based on live HTTPS and TLS configuration analysis.");
+log(out,"4. "+sslOverallInterpretation({mode:"grade",grade:topGrade}),(topGrade==="A+"||topGrade==="A")?"good":"warn");
 addHistory("SSL",host,"OK","endpoints="+data.endpoints.length);
 done=true;
 break;
@@ -2170,6 +2210,22 @@ let notAfter=latest.not_after||latest.entry_timestamp||"N/A";
 log(out,"Certificates observed: "+rows.length,"good");
 if(issuers.length) log(out,"Issuer sample: "+issuers.slice(0,3).join(" | "));
 log(out,"Latest cert window: "+notBefore+" -> "+notAfter);
+log(out,"1. Running SSL analysis for "+host+" means the tool started checking HTTPS certificate and TLS security details.","good");
+log(out,"2. Live SSL Labs grade unavailable.","warn");
+log(out,"   Common reasons: API rate limit, scan not finished, provider blocked, or timeout.");
+log(out,"3. Switching to certificate transparency fallback.");
+log(out,"   CT logs are public records of certificates issued for a domain.");
+log(out,"4. Certificates observed: "+rows.length+".",(rows.length>0)?"good":"warn");
+if(issuers.length){
+log(out,"5. Issuer interpretation:");
+issuers.slice(0,3).forEach(name=>log(out,"   - "+explainIssuerName(name)));
+}
+log(out,"6. Latest cert window: "+notBefore+" -> "+notAfter+".");
+log(out,"   This usually means certificate issued date to expiry date.");
+if(/Let's Encrypt/i.test(issuers.join(" | "))){
+log(out,"   A roughly 90-day validity window is consistent with Let's Encrypt auto-renew SSL.");
+}
+log(out,"7. "+sslOverallInterpretation({mode:"ct",issuers,certCount:rows.length}),"good");
 addHistory("SSL",host,"WARN","fallback cert transparency used, certs="+rows.length);
 }else{
 log(out,"No SSL data returned from fallback sources.","bad");
