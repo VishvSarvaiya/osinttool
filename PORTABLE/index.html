@@ -18,7 +18,7 @@
     </div>
     <h1>Sign in</h1>
     <p>Use your account to continue</p>
-    <div class="authTrustText">Protected sign-in with backend verification and secure session handling.</div>
+    <div class="authTrustText">Secure access to our OSINT workflow suite for reconnaissance, intelligence, monitoring, and reporting.</div>
     <div class="authTabs">
       <button id="loginTab" class="authTab active" onclick="setAuthMode('login')">SIGN IN</button>
       <button id="registerTab" class="authTab" onclick="setAuthMode('register')">REGISTER</button>
@@ -110,6 +110,7 @@
     <button data-module="stack" class="redOnly" onclick="showModule('stack')">Tech Stack Detector</button>
     <button data-module="redrecon" class="redOnly" onclick="showModule('redrecon')">One-Click Red Recon</button>
     <button data-module="rtoolkit" class="redOnly" onclick="showModule('rtoolkit')">Red Toolkit</button>
+    <button data-module="account" onclick="showModule('account')">Account Security</button>
     <button data-module="history" class="blueOnly" onclick="showModule('history')">Scan History</button>
     <button data-module="history" class="redOnly" onclick="showModule('history')">History</button>
     <button data-module="admin" class="adminOnly" onclick="showModule('admin')">Admin Panel</button>
@@ -160,6 +161,7 @@
         <button class="homeCard redOnly" onclick="showModule('stack')">Tech Stack Detector</button>
         <button class="homeCard redOnly" onclick="showModule('redrecon')">One-Click Red Recon</button>
         <button class="homeCard redOnly" onclick="showModule('rtoolkit')">Red Toolkit</button>
+        <button class="homeCard" onclick="showModule('account')">Account Security</button>
         <button class="homeCard blueOnly" onclick="showModule('threatmeter')">Threat Meter</button>
         <button class="homeCard blueOnly" onclick="showModule('history')">Scan History</button>
         <button class="homeCard redOnly" onclick="showModule('history')">History</button>
@@ -596,6 +598,16 @@
       <h3>Scan History</h3>
       <button onclick="clearHistory()">CLEAR HISTORY</button>
       <div id="historyOutput" class="terminal"></div>
+    </div>
+
+    <div id="account" class="module">
+      <h3>Account Security</h3>
+      <div id="accountSecurityMeta" class="clock"></div>
+      <div id="accountSecurityNote" class="terminal" style="margin-top:12px;"></div>
+      <input id="accountPass" type="password" placeholder="New password *">
+      <input id="accountPass2" type="password" placeholder="Confirm password *">
+      <button id="accountSecurityBtn" onclick="submitAccountPassword()">SET PASSWORD</button>
+      <div id="accountSecurityStatus" class="authStatus"></div>
     </div>
 
     <div id="admin" class="module adminOnly">

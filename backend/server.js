@@ -6,6 +6,7 @@ const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const nodemailer = require("nodemailer");
 const { Pool } = require("pg");
 
 const APP_PORT = process.env.PORT ? Number(process.env.PORT) : 8787;
@@ -22,6 +23,12 @@ const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || "";
 const GITHUB_CLIENT_ID = process.env.GITHUB_CLIENT_ID || "";
 const GITHUB_CLIENT_SECRET = process.env.GITHUB_CLIENT_SECRET || "";
+const SMTP_HOST = process.env.SMTP_HOST || "";
+const SMTP_PORT = process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : 587;
+const SMTP_USER = process.env.SMTP_USER || "";
+const SMTP_PASS = process.env.SMTP_PASS || "";
+const SMTP_FROM = process.env.SMTP_FROM || SMTP_USER || "";
+const SMTP_SECURE = String(process.env.SMTP_SECURE || "").toLowerCase() === "true";
 const CORS_ORIGINS = (process.env.CORS_ORIGINS || "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5500,http://127.0.0.1:5500")
   .split(",")
   .map((s) => s.trim())
@@ -37,6 +44,111 @@ const intelFeedCache = {
   sourceStats: { maliciousIps: 0, botnetIps: 0, phishingDomains: 0 }
 };
 const oauthStates = new Map();
+let mailTransport = null;
+
+function smtpEnabled() {
+  return !!(SMTP_HOST && SMTP_PORT && SMTP_USER && SMTP_PASS && SMTP_FROM);
+}
+
+function getMailTransport() {
+  if (!smtpEnabled()) return null;
+  if (!mailTransport) {
+    mailTransport = nodemailer.createTransport({
+      host: SMTP_HOST,
+      port: SMTP_PORT,
+      secure: SMTP_SECURE,
+      auth: {
+        user: SMTP_USER,
+        pass: SMTP_PASS
+      }
+    });
+  }
+  return mailTransport;
+}
+
+async function sendWelcomeEmail({ email, username, provider }) {
+  const transport = getMailTransport();
+  if (!transport) return false;
+  const signInMethod = provider === "google" ? "Google" : provider === "github" ? "GitHub" : "email and password";
+  const html = `
+    <div style="font-family:Arial,sans-serif;background:#06111f;color:#e8f3ff;padding:24px">
+      <div style="max-width:680px;margin:0 auto;background:#0b1c31;border:1px solid #18436f;border-radius:14px;padding:28px">
+        <h1 style="margin:0 0 12px;color:#79beff;">Welcome to OSINT RED TEAM PRO</h1>
+        <p style="margin:0 0 14px;line-height:1.6;">Hello ${username},</p>
+        <p style="margin:0 0 14px;line-height:1.6;">Your account is now active. This platform gives you access to curated OSINT, reconnaissance, threat intelligence, reporting, and monitoring workflows built for security operations and authorized assessments.</p>
+        <p style="margin:0 0 14px;line-height:1.6;">Current sign-in method: <strong>${signInMethod}</strong>.</p>
+        <p style="margin:0;line-height:1.6;">If you signed in with Google or GitHub, you can open <strong>Account Security</strong> after login and set a local password for future username/password sign-in.</p>
+      </div>
+    </div>
+  `;
+  await transport.sendMail({
+    from: SMTP_FROM,
+    to: email,
+    subject: "Welcome to OSINT RED TEAM PRO",
+    text: `Hello ${username},\n\nWelcome to OSINT RED TEAM PRO.\n\nYour account is active and gives you access to curated OSINT, reconnaissance, threat intelligence, reporting, and monitoring workflows built for security operations and authorized assessments.\n\nCurrent sign-in method: ${signInMethod}.\n\nIf you signed in with Google or GitHub, open Account Security after login to set a local password for future username/password sign-in.`,
+    html
+  });
+  return true;
+}
+
+async function lookupLoginLocation(ip) {
+  const value = normalizeIp(ip);
+  if (!value || isPrivateIp(value) || !isIPv4(value)) return "Private or local network";
+  try {
+    const data = await fetchJsonWithTimeout(`https://ipwho.is/${encodeURIComponent(value)}`);
+    if (data && data.success !== false) {
+      const parts = [data.city, data.region, data.country].filter(Boolean);
+      if (parts.length) return parts.join(", ");
+    }
+  } catch {
+    // best effort only
+  }
+  return "Location unavailable";
+}
+
+async function sendLoginAlertEmail({ email, username, ip, userAgent, provider }) {
+  const transport = getMailTransport();
+  if (!transport) return false;
+  const cleanIp = normalizeIp(ip) || "Unknown IP";
+  const location = await lookupLoginLocation(cleanIp);
+  const method = provider === "google" ? "Google" : provider === "github" ? "GitHub" : "email/password";
+  const when = new Date().toLocaleString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+    timeZone: "UTC",
+    timeZoneName: "short"
+  });
+  const html = `
+    <div style="font-family:Arial,sans-serif;background:#06111f;color:#e8f3ff;padding:24px">
+      <div style="max-width:680px;margin:0 auto;background:#0b1c31;border:1px solid #18436f;border-radius:14px;padding:28px">
+        <h1 style="margin:0 0 12px;color:#79beff;">New Login Detected</h1>
+        <p style="margin:0 0 14px;line-height:1.6;">Hello ${username},</p>
+        <p style="margin:0 0 14px;line-height:1.6;">Your OSINT RED TEAM PRO account was just used to sign in.</p>
+        <table style="width:100%;border-collapse:collapse;margin-top:12px">
+          <tr><td style="padding:8px;border-bottom:1px solid #173654;">Time</td><td style="padding:8px;border-bottom:1px solid #173654;">${when}</td></tr>
+          <tr><td style="padding:8px;border-bottom:1px solid #173654;">Method</td><td style="padding:8px;border-bottom:1px solid #173654;">${method}</td></tr>
+          <tr><td style="padding:8px;border-bottom:1px solid #173654;">IP</td><td style="padding:8px;border-bottom:1px solid #173654;">${cleanIp}</td></tr>
+          <tr><td style="padding:8px;border-bottom:1px solid #173654;">Location</td><td style="padding:8px;border-bottom:1px solid #173654;">${location}</td></tr>
+          <tr><td style="padding:8px;">Device / Browser</td><td style="padding:8px;">${String(userAgent || "Unknown device")}</td></tr>
+        </table>
+        <p style="margin:16px 0 0;line-height:1.6;">If this was not you, change your password immediately and review recent account activity.</p>
+      </div>
+    </div>
+  `;
+  await transport.sendMail({
+    from: SMTP_FROM,
+    to: email,
+    subject: "OSINT RED TEAM PRO login alert",
+    text: `Hello ${username},\n\nYour account was just used to sign in.\n\nTime: ${when}\nMethod: ${method}\nIP: ${cleanIp}\nLocation: ${location}\nDevice / Browser: ${String(userAgent || "Unknown device")}\n\nIf this was not you, change your password immediately and review recent account activity.`,
+    html
+  });
+  return true;
+}
 
 function clampNumber(v, min, max) {
   return Math.max(min, Math.min(max, v));
@@ -68,6 +180,24 @@ function normalizeHost(input) {
   } catch {
     return raw.replace(/^https?:\/\//i, "").split("/")[0].toLowerCase();
   }
+}
+
+function normalizeIp(input) {
+  return String(input || "")
+    .split(",")[0]
+    .trim()
+    .replace(/^::ffff:/, "");
+}
+
+function isPrivateIp(ip) {
+  const value = normalizeIp(ip);
+  if (!value) return true;
+  if (value === "::1" || value === "127.0.0.1") return true;
+  if (/^10\./.test(value)) return true;
+  if (/^192\.168\./.test(value)) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(value)) return true;
+  if (/^169\.254\./.test(value)) return true;
+  return false;
 }
 
 function detectIndicatorType(indicator) {
@@ -258,6 +388,7 @@ async function initDb() {
       pass_hash TEXT NOT NULL,
       auth_provider TEXT,
       auth_provider_id TEXT,
+      password_set INTEGER NOT NULL DEFAULT 1,
       role TEXT NOT NULL DEFAULT 'user',
       disabled INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL,
@@ -266,6 +397,7 @@ async function initDb() {
   `);
   await q("ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider TEXT;");
   await q("ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider_id TEXT;");
+  await q("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_set INTEGER NOT NULL DEFAULT 1;");
   await q("CREATE UNIQUE INDEX IF NOT EXISTS users_auth_provider_idx ON users(auth_provider, auth_provider_id);");
 
   await q(`
@@ -322,8 +454,8 @@ async function initDb() {
   if (!existing) {
     const passHash = bcrypt.hashSync(ADMIN_PASS, BCRYPT_ROUNDS);
     await q(
-      `INSERT INTO users(username,email,pass_hash,role,disabled,created_at,updated_at)
-       VALUES($1,$2,$3,'admin',0,$4,$4)`,
+      `INSERT INTO users(username,email,pass_hash,password_set,role,disabled,created_at,updated_at)
+       VALUES($1,$2,$3,1,'admin',0,$4,$4)`,
       [ADMIN_USER, "vishv@local.admin", passHash, now]
     );
   } else {
@@ -390,13 +522,13 @@ async function upsertOAuthUser({ provider, providerId, email, displayName }) {
   const safeEmail = String(email || "").trim().toLowerCase();
   if (!safeEmail) throw new Error("oauth email missing");
   let user = await one(
-    "SELECT id,username,email,role,disabled FROM users WHERE auth_provider=$1 AND auth_provider_id=$2",
+    "SELECT id,username,email,role,disabled,password_set FROM users WHERE auth_provider=$1 AND auth_provider_id=$2",
     [provider, String(providerId)]
   );
-  if (user) return user;
+  if (user) return { user, created: false };
 
   user = await one(
-    "SELECT id,username,email,role,disabled FROM users WHERE lower(email)=$1",
+    "SELECT id,username,email,role,disabled,password_set FROM users WHERE lower(email)=$1",
     [safeEmail]
   );
   if (user) {
@@ -404,18 +536,18 @@ async function upsertOAuthUser({ provider, providerId, email, displayName }) {
       "UPDATE users SET auth_provider=$1, auth_provider_id=$2, updated_at=$3 WHERE id=$4",
       [provider, String(providerId), now, user.id]
     );
-    return user;
+    return { user, created: false };
   }
 
   const username = await ensureUniqueUsername(displayName || safeEmail.split("@")[0] || provider);
   const passHash = bcrypt.hashSync(crypto.randomBytes(32).toString("hex"), BCRYPT_ROUNDS);
   const inserted = await one(
-    `INSERT INTO users(username,email,pass_hash,auth_provider,auth_provider_id,role,disabled,created_at,updated_at)
-     VALUES($1,$2,$3,$4,$5,'user',0,$6,$6)
-     RETURNING id,username,email,role,disabled`,
+    `INSERT INTO users(username,email,pass_hash,auth_provider,auth_provider_id,password_set,role,disabled,created_at,updated_at)
+     VALUES($1,$2,$3,$4,$5,0,'user',0,$6,$6)
+     RETURNING id,username,email,role,disabled,password_set`,
     [username, safeEmail, passHash, provider, String(providerId), now]
   );
-  return inserted;
+  return { user: inserted, created: true };
 }
 
 async function fetchGoogleProfile(code) {
@@ -498,7 +630,7 @@ async function authRequired(req, res, next) {
     if (!token) return res.status(401).json({ error: "missing token" });
     const decoded = jwt.verify(token, JWT_SECRET);
     const user = await one(
-      "SELECT id,username,email,role,disabled FROM users WHERE id=$1",
+      "SELECT id,username,email,role,disabled,auth_provider,password_set FROM users WHERE id=$1",
       [decoded.sub]
     );
     if (!user || Number(user.disabled) === 1) return res.status(401).json({ error: "user unavailable" });
@@ -626,15 +758,22 @@ app.get("/api/oauth/:provider/callback", asyncWrap(async (req, res) => {
     return res.redirect(oauthFailureRedirect(`${provider} account email is required`));
   }
 
-  const user = await upsertOAuthUser({
+  const oauthResult = await upsertOAuthUser({
     provider,
     providerId: profile.providerId,
     email: profile.email,
     displayName: profile.displayName
   });
+  const user = oauthResult.user;
 
   if (!user || Number(user.disabled) === 1) {
     return res.redirect(oauthFailureRedirect("account unavailable"));
+  }
+
+  if (oauthResult.created) {
+    sendWelcomeEmail({ email: user.email, username: user.username, provider }).catch((err) => {
+      console.warn("[MAIL] welcome email failed:", err.message);
+    });
   }
 
   const token = signToken(user);
@@ -652,6 +791,15 @@ app.get("/api/oauth/:provider/callback", asyncWrap(async (req, res) => {
      VALUES($1,$2,$3,$4,$5)`,
     [user.username, new Date().toISOString(), String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || ""), String(req.headers["user-agent"] || ""), 1]
   );
+  sendLoginAlertEmail({
+    email: user.email,
+    username: user.username,
+    ip: String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || ""),
+    userAgent: String(req.headers["user-agent"] || ""),
+    provider
+  }).catch((err) => {
+    console.warn("[MAIL] login alert failed:", err.message);
+  });
 
   return res.redirect(oauthSuccessRedirect(token));
 }));
@@ -670,10 +818,13 @@ app.post("/api/register", asyncWrap(async (req, res) => {
   const now = new Date().toISOString();
   const passHash = bcrypt.hashSync(password, BCRYPT_ROUNDS);
   await q(
-    `INSERT INTO users(username,email,pass_hash,role,disabled,created_at,updated_at)
-     VALUES($1,$2,$3,'user',0,$4,$4)`,
+    `INSERT INTO users(username,email,pass_hash,password_set,role,disabled,created_at,updated_at)
+     VALUES($1,$2,$3,1,'user',0,$4,$4)`,
     [username, email, passHash, now]
   );
+  sendWelcomeEmail({ email, username, provider: "email" }).catch((err) => {
+    console.warn("[MAIL] welcome email failed:", err.message);
+  });
   res.json({ ok: true });
 }));
 
@@ -683,7 +834,7 @@ app.post("/api/login", asyncWrap(async (req, res) => {
   const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "");
   const userAgent = String(req.headers["user-agent"] || "");
   const user = await one(
-    `SELECT id,username,email,role,disabled,pass_hash
+    `SELECT id,username,email,role,disabled,pass_hash,auth_provider,password_set
      FROM users
      WHERE lower(username)=$1 OR lower(email)=$1
      LIMIT 1`,
@@ -702,13 +853,46 @@ app.post("/api/login", asyncWrap(async (req, res) => {
   const token = signToken(user);
   const teamRow = await one("SELECT team_mode FROM user_settings WHERE user_id=$1", [user.id]);
   const team = teamRow?.team_mode || "blue";
-  res.json({ ok: true, token, user: { username: user.username, email: user.email, role: user.role }, team });
+  sendLoginAlertEmail({
+    email: user.email,
+    username: user.username,
+    ip,
+    userAgent,
+    provider: user.auth_provider || "email"
+  }).catch((err) => {
+    console.warn("[MAIL] login alert failed:", err.message);
+  });
+  res.json({
+    ok: true,
+    token,
+    user: {
+      username: user.username,
+      email: user.email,
+      role: user.role,
+      auth_provider: user.auth_provider || "",
+      password_set: Number(user.password_set) === 1 ? 1 : 0
+    },
+    team
+  });
 }));
 
 app.get("/api/me", authRequired, asyncWrap(async (req, res) => {
   const teamRow = await one("SELECT team_mode FROM user_settings WHERE user_id=$1", [req.user.id]);
   const team = teamRow?.team_mode || "blue";
   res.json({ ok: true, user: req.user, team });
+}));
+
+app.post("/api/account/set-password", authRequired, asyncWrap(async (req, res) => {
+  const password = String(req.body.password || "");
+  const confirmPassword = String(req.body.confirmPassword || "");
+  if (password.length < 8) return res.status(400).json({ error: "password too short (min 8)" });
+  if (password !== confirmPassword) return res.status(400).json({ error: "passwords do not match" });
+  const passHash = bcrypt.hashSync(password, BCRYPT_ROUNDS);
+  await q(
+    "UPDATE users SET pass_hash=$1, password_set=1, updated_at=$2 WHERE id=$3",
+    [passHash, new Date().toISOString(), req.user.id]
+  );
+  res.json({ ok: true, message: "local password saved" });
 }));
 
 app.post("/api/team", authRequired, asyncWrap(async (req, res) => {

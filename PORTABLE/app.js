@@ -20,6 +20,9 @@ const REQUIRE_BACKEND=true;
 let activeTeam="blue";
 let currentUser=null;
 let currentRole="user";
+let currentEmail="";
+let currentAuthProvider="";
+let currentPasswordSet=true;
 let authMode="login";
 let backendReady=false;
 let apiToken=localStorage.getItem(API_TOKEN_KEY)||"";
@@ -212,6 +215,40 @@ function updateCurrentUserLabel(){
 let el=document.getElementById("currentUserLabel");
 if(!el) return;
 el.innerText=currentUser ? ("User: "+currentUser) : "";
+}
+
+function setCurrentAccountMeta(user){
+currentEmail=String(user?.email||"").trim();
+currentAuthProvider=String(user?.auth_provider||"").trim().toLowerCase();
+currentPasswordSet=Number(user?.password_set ?? 1)===1;
+renderAccountSecurity();
+}
+
+function renderAccountSecurity(){
+let status=document.getElementById("accountSecurityStatus");
+let meta=document.getElementById("accountSecurityMeta");
+let note=document.getElementById("accountSecurityNote");
+let button=document.getElementById("accountSecurityBtn");
+if(meta){
+let providerLabel=currentAuthProvider ? (currentAuthProvider.charAt(0).toUpperCase()+currentAuthProvider.slice(1)) : "Email";
+meta.innerText=`Signed in as ${currentUser||"guest"}${currentEmail?` (${currentEmail})`:""} | Provider: ${providerLabel}`;
+}
+if(note){
+if(currentAuthProvider && !currentPasswordSet){
+note.innerText="This social account does not have a local password yet. Set one here so you can later sign in with username/email + password too.";
+}else if(currentAuthProvider && currentPasswordSet){
+note.innerText="Social sign-in is linked and a local password is already saved for normal username/email sign-in.";
+}else{
+note.innerText="Your account already uses email/password sign-in. You can update or replace that password here any time.";
+}
+}
+if(button){
+button.innerText=currentPasswordSet?"UPDATE PASSWORD":"SET PASSWORD";
+}
+if(status){
+status.classList.remove("bad");
+if(!status.dataset.keep) status.innerText="";
+}
 }
 
 function getGuideSteps(){
@@ -917,6 +954,7 @@ teamScreen.classList.remove("hidden");
 authScreen.classList.remove("hidden");
 teamScreen.classList.add("hidden");
 appLayout.classList.add("locked");
+setCurrentAccountMeta({});
 }
 }
 
@@ -1033,6 +1071,7 @@ apiToken=r.token||"";
 localStorage.setItem(API_TOKEN_KEY,apiToken);
 currentUser=r.user.username;
 currentRole=r.user.role||"user";
+setCurrentAccountMeta(r.user||{});
 localStorage.setItem(AUTH_KEY,"1");
 localStorage.setItem(SESSION_KEY,currentUser);
 status.classList.remove("bad");
@@ -1051,6 +1090,7 @@ let account=getUserByLogin(login);
 if(account && !account.disabled && account.password===pass){
 currentUser=account.username;
 currentRole=account.role||"user";
+setCurrentAccountMeta({email:account.email,password_set:1,auth_provider:""});
 localStorage.setItem(AUTH_KEY,"1");
 localStorage.setItem(SESSION_KEY,currentUser);
 status.classList.remove("bad");
@@ -1072,6 +1112,7 @@ localStorage.removeItem(API_TOKEN_KEY);
 apiToken="";
 currentUser=null;
 currentRole="user";
+setCurrentAccountMeta({});
 updateCurrentUserLabel();
 setAuthState(false);
 }
@@ -1111,7 +1152,7 @@ if(backendReady){
 apiRequest("/register",{method:"POST",auth:false,body:{username:user,email,password:pass}})
 .then(()=>{
 status.classList.remove("bad");
-status.innerText="account created. now login.";
+status.innerText="account created. welcome email sent if SMTP is configured. now login.";
 setAuthMode("login");
 })
 .catch(err=>{
@@ -1143,6 +1184,44 @@ saveUsers(users);
 status.classList.remove("bad");
 status.innerText="account created. now login.";
 setAuthMode("login");
+}
+
+function submitAccountPassword(){
+let pass=document.getElementById("accountPass")?.value||"";
+let pass2=document.getElementById("accountPass2")?.value||"";
+let out=document.getElementById("accountSecurityStatus");
+if(!out) return;
+out.dataset.keep="1";
+out.classList.remove("bad");
+out.innerText="";
+if(!backendReady || !apiToken){
+out.classList.add("bad");
+out.innerText="Login with backend account first.";
+return;
+}
+if(pass.length<8){
+out.classList.add("bad");
+out.innerText="Password must be at least 8 characters.";
+return;
+}
+if(pass!==pass2){
+out.classList.add("bad");
+out.innerText="Passwords do not match.";
+return;
+}
+apiRequest("/account/set-password",{method:"POST",body:{password:pass,confirmPassword:pass2}})
+.then(()=>{
+currentPasswordSet=true;
+renderAccountSecurity();
+document.getElementById("accountPass").value="";
+document.getElementById("accountPass2").value="";
+out.classList.remove("bad");
+out.innerText="Password saved. You can now sign in later with username/email and this password.";
+})
+.catch(err=>{
+out.classList.add("bad");
+out.innerText=err.message||"Could not save password.";
+});
 }
 
 function setAuthMode(mode){
@@ -3291,6 +3370,7 @@ try{
 let me=await apiRequest("/me");
 currentUser=me.user.username;
 currentRole=me.user.role||"user";
+setCurrentAccountMeta(me.user||{});
 localStorage.setItem(AUTH_KEY,"1");
 localStorage.setItem(SESSION_KEY,currentUser);
 setAuthState(true);
@@ -3307,6 +3387,10 @@ apiToken="";
 loadUsers();
 currentUser=localStorage.getItem(SESSION_KEY)||null;
 let localAuthed=localStorage.getItem(AUTH_KEY)==="1" && !!currentUser;
+if(localAuthed){
+let localMe=getUser(currentUser||"");
+setCurrentAccountMeta({email:localMe?.email||"",password_set:1,auth_provider:""});
+}
 setAuthState(localAuthed);
 applyTeam(localStorage.getItem(TEAM_KEY+"_"+(currentUser||""))||"blue");
 updateCurrentUserLabel();
