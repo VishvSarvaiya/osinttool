@@ -924,13 +924,21 @@ function setOAuthButtonsState(){
 let googleBtn=document.getElementById("googleAuthBtn");
 let githubBtn=document.getElementById("githubAuthBtn");
 let hint=document.getElementById("oauthHint");
+let googleState=document.getElementById("googleAuthState");
+let githubState=document.getElementById("githubAuthState");
 if(googleBtn){
 googleBtn.disabled=!backendReady || !oauthProviders.google;
-googleBtn.innerText=oauthProviders.google ? "Google" : "Google Unavailable";
+googleBtn.classList.toggle("ready",!!(backendReady && oauthProviders.google));
 }
 if(githubBtn){
 githubBtn.disabled=!backendReady || !oauthProviders.github;
-githubBtn.innerText=oauthProviders.github ? "GitHub" : "GitHub Unavailable";
+githubBtn.classList.toggle("ready",!!(backendReady && oauthProviders.github));
+}
+if(googleState){
+googleState.innerText=backendReady && oauthProviders.google ? "Ready" : "Setup needed";
+}
+if(githubState){
+githubState.innerText=backendReady && oauthProviders.github ? "Ready" : "Setup needed";
 }
 if(hint){
 if(!backendReady) hint.innerText="Backend is required for trusted Google and GitHub sign-in.";
