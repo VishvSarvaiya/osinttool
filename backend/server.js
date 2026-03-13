@@ -757,15 +757,15 @@ setInterval(() => {
 
 app.post("/api/admin/db-view-ticket", authRequired, adminRequired, (req, res) => {
   const ticket = crypto.randomBytes(24).toString("hex");
-  dbViewTickets.set(ticket, { uid: req.user.id, exp: Date.now() + 60_000 });
+  dbViewTickets.set(ticket, { uid: req.user.id, exp: Date.now() + 10 * 60_000 });
   res.json({ ok: true, url: `/api/admin/db-view?ticket=${ticket}` });
 });
 
 app.get("/api/admin/db-view", asyncWrap(async (req, res) => {
   const ticket = String(req.query.ticket || "");
+  const selectedQueryUser = String(req.query.user || "").trim();
   const info = dbViewTickets.get(ticket);
   if (!info || info.exp <= Date.now()) return res.status(403).send("Forbidden");
-  dbViewTickets.delete(ticket);
 
   const user = await one(
     "SELECT id,username,email,role,disabled FROM users WHERE id=$1",
@@ -834,7 +834,7 @@ app.get("/api/admin/db-view", asyncWrap(async (req, res) => {
     return d.toLocaleString();
   }
 
-  const initialUser = users[0] || null;
+  const initialUser = users.find((u) => u.username === selectedQueryUser) || users[0] || null;
   const initialUserLogins = initialUser
     ? loginEvents
       .filter((e) => e.username === initialUser.username)
@@ -860,10 +860,11 @@ app.get("/api/admin/db-view", asyncWrap(async (req, res) => {
     ? users.map((u) => {
       const roleHtml = u.role === "admin" ? '<span class="pill">ADMIN</span>' : '<span class="pill">USER</span>';
       const activeClass = initialUser && initialUser.username === u.username ? "active" : "";
+      const userHref = `/api/admin/db-view?ticket=${ticket}&user=${encodeURIComponent(u.username)}`;
       return `<tr class="userRow ${activeClass}" data-user="${esc(u.username)}">`
-        + `<td>${esc(u.username)}${Number(u.disabled) === 1 ? ' <span class="bad">(disabled)</span>' : ""}</td>`
-        + `<td>${roleHtml}</td>`
-        + `<td>${esc(formatViewTime(u.last_login))}</td>`
+        + `<td><a class="userLink" href="${esc(userHref)}">${esc(u.username)}${Number(u.disabled) === 1 ? ' <span class="bad">(disabled)</span>' : ""}</a></td>`
+        + `<td><a class="userLink" href="${esc(userHref)}">${roleHtml}</a></td>`
+        + `<td><a class="userLink" href="${esc(userHref)}">${esc(formatViewTime(u.last_login))}</a></td>`
         + `</tr>`;
     }).join("")
     : '<tr><td colspan="3" class="warn">No users found in database view</td></tr>';
@@ -911,6 +912,8 @@ app.get("/api/admin/db-view", asyncWrap(async (req, res) => {
     .userRow{cursor:pointer}
     .userRow:hover{background:#11233f}
     .userRow.active{background:#163a6b}
+    .userLink{display:block;color:inherit;text-decoration:none}
+    .userLink:hover{text-decoration:none}
     table{width:100%;background:#071021;border-color:#234}
     th{background:#10243f;position:sticky;top:0;z-index:1}
     td,th{font-size:12px}
@@ -923,7 +926,7 @@ app.get("/api/admin/db-view", asyncWrap(async (req, res) => {
     }
   </style></head><body>
     <h1>OSINT Database View (Postgres)</h1>
-    <div class="meta">Click a user to see their last login and actions done since that login.</div>
+    <div class="meta">Click a user to reload this view with that user's last login and actions done since that login.</div>
 
     <div class="layout">
       <div class="card panel">
