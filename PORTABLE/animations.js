@@ -1,20 +1,3 @@
-function updateClock(){
-let clock=document.getElementById("clock");
-if(!clock) return;
-let now=new Date();
-clock.innerText=now.toLocaleString(undefined,{
-year:"numeric",
-month:"short",
-day:"2-digit",
-hour:"2-digit",
-minute:"2-digit",
-second:"2-digit",
-hour12:true
-});
-}
-setInterval(updateClock,1000);
-updateClock();
-
 function startGlitch(){
 let title=document.getElementById("brandTitle");
 if(!title) return;
