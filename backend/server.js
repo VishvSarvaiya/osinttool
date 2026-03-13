@@ -827,6 +827,73 @@ app.get("/api/admin/db-view", asyncWrap(async (req, res) => {
     return `<table border="1" cellspacing="0" cellpadding="6">${head}${body}</table>`;
   }
 
+  function formatViewTime(value) {
+    if (!value) return "never";
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return String(value);
+    return d.toLocaleString();
+  }
+
+  const initialUser = users[0] || null;
+  const initialUserLogins = initialUser
+    ? loginEvents
+      .filter((e) => e.username === initialUser.username)
+      .sort((a, b) => new Date(b.login_time).getTime() - new Date(a.login_time).getTime())
+      .slice(0, 200)
+    : [];
+
+  const initialLastLoginTime = initialUser?.last_login ? new Date(initialUser.last_login).getTime() : null;
+  const initialSessionActions = initialUser
+    ? actionEvents
+      .filter((e) => e.username === initialUser.username)
+      .filter((e) => {
+        if (!initialLastLoginTime || Number.isNaN(initialLastLoginTime)) return true;
+        const actionTime = new Date(e.created_at || e.time).getTime();
+        if (Number.isNaN(actionTime)) return true;
+        return actionTime >= initialLastLoginTime;
+      })
+      .sort((a, b) => new Date(b.created_at || b.time).getTime() - new Date(a.created_at || a.time).getTime())
+      .slice(0, 500)
+    : [];
+
+  const usersTableRowsHtml = users.length
+    ? users.map((u) => {
+      const roleHtml = u.role === "admin" ? '<span class="pill">ADMIN</span>' : '<span class="pill">USER</span>';
+      const activeClass = initialUser && initialUser.username === u.username ? "active" : "";
+      return `<tr class="userRow ${activeClass}" data-user="${esc(u.username)}">`
+        + `<td>${esc(u.username)}${Number(u.disabled) === 1 ? ' <span class="bad">(disabled)</span>' : ""}</td>`
+        + `<td>${roleHtml}</td>`
+        + `<td>${esc(formatViewTime(u.last_login))}</td>`
+        + `</tr>`;
+    }).join("")
+    : '<tr><td colspan="3" class="warn">No users found in database view</td></tr>';
+
+  const initialMetaHtml = initialUser
+    ? `Email: <b>${esc(initialUser.email)}</b> | Role: <b>${esc(initialUser.role)}</b> | Last Login: <b>${esc(formatViewTime(initialUser.last_login))}</b> | Session Actions: <b>${initialSessionActions.length}</b>`
+    : "No user selected.";
+
+  const initialLoginRowsHtml = initialUserLogins.length
+    ? initialUserLogins.map((l) => `<tr>`
+      + `<td>${esc(formatViewTime(l.login_time))}</td>`
+      + `<td>${esc(l.ip || "n/a")}</td>`
+      + `<td class="${Number(l.ok) === 1 ? "good" : "bad"}">${Number(l.ok) === 1 ? "success" : "failed"}</td>`
+      + `</tr>`).join("")
+    : '<tr><td colspan="3" class="warn">No login records</td></tr>';
+
+  const initialActionRowsHtml = initialSessionActions.length
+    ? initialSessionActions.map((a) => {
+      const status = String(a.status || "").toUpperCase();
+      const statusClass = status === "OK" ? "good" : (status === "WARN" ? "warn" : "bad");
+      return `<tr>`
+        + `<td>${esc(formatViewTime(a.created_at || a.time))}</td>`
+        + `<td>${esc(a.type || "")}</td>`
+        + `<td>${esc(a.target || "")}</td>`
+        + `<td class="${statusClass}">${esc(status || "N/A")}</td>`
+        + `<td>${esc(a.detail || "")}</td>`
+        + `</tr>`;
+    }).join("")
+    : '<tr><td colspan="5" class="warn">No actions after last login</td></tr>';
+
   const usersJson = JSON.stringify(users).replace(/</g, "\\u003c");
   const loginEventsJson = JSON.stringify(loginEvents).replace(/</g, "\\u003c");
   const actionEventsJson = JSON.stringify(actionEvents).replace(/</g, "\\u003c");
@@ -869,13 +936,13 @@ app.get("/api/admin/db-view", asyncWrap(async (req, res) => {
               <th>Last Login</th>
             </tr>
           </thead>
-          <tbody id="usersTbody"></tbody>
+          <tbody id="usersTbody">${usersTableRowsHtml}</tbody>
         </table>
       </div>
 
       <div class="card panel">
-        <h2 id="selectedTitle">User Activity</h2>
-        <div id="selectedMeta" class="meta"></div>
+        <h2 id="selectedTitle">${initialUser ? `User Activity: ${esc(initialUser.username)}` : "User Activity"}</h2>
+        <div id="selectedMeta" class="meta">${initialMetaHtml}</div>
 
         <h3>Actions Since Last Login</h3>
         <table border="1" cellspacing="0" cellpadding="6">
@@ -888,7 +955,7 @@ app.get("/api/admin/db-view", asyncWrap(async (req, res) => {
               <th>Detail</th>
             </tr>
           </thead>
-          <tbody id="sessionActionsTbody"></tbody>
+          <tbody id="sessionActionsTbody">${initialActionRowsHtml}</tbody>
         </table>
 
         <h3>Recent Login Attempts</h3>
@@ -900,7 +967,7 @@ app.get("/api/admin/db-view", asyncWrap(async (req, res) => {
               <th>Result</th>
             </tr>
           </thead>
-          <tbody id="loginsTbody"></tbody>
+          <tbody id="loginsTbody">${initialLoginRowsHtml}</tbody>
         </table>
       </div>
     </div>
