@@ -7,6 +7,7 @@ const rateLimit = require("express-rate-limit");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const nodemailer = require("nodemailer");
+const { Resend } = require("resend");
 const { Pool } = require("pg");
 
 const APP_PORT = process.env.PORT ? Number(process.env.PORT) : 8787;
@@ -23,6 +24,8 @@ const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || "";
 const GITHUB_CLIENT_ID = process.env.GITHUB_CLIENT_ID || "";
 const GITHUB_CLIENT_SECRET = process.env.GITHUB_CLIENT_SECRET || "";
+const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
+const MAIL_FROM = process.env.MAIL_FROM || process.env.SMTP_FROM || "onboarding@resend.dev";
 const SMTP_HOST = process.env.SMTP_HOST || "";
 const SMTP_PORT = process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : 587;
 const SMTP_USER = process.env.SMTP_USER || "";
@@ -45,6 +48,17 @@ const intelFeedCache = {
 };
 const oauthStates = new Map();
 let mailTransport = null;
+let resendClient = null;
+
+function resendEnabled() {
+  return !!RESEND_API_KEY;
+}
+
+function getResendClient() {
+  if (!resendEnabled()) return null;
+  if (!resendClient) resendClient = new Resend(RESEND_API_KEY);
+  return resendClient;
+}
 
 function smtpEnabled() {
   return !!(SMTP_HOST && SMTP_PORT && SMTP_USER && SMTP_PASS && SMTP_FROM);
@@ -67,8 +81,6 @@ function getMailTransport() {
 }
 
 async function sendWelcomeEmail({ email, username, provider }) {
-  const transport = getMailTransport();
-  if (!transport) return false;
   const signInMethod = provider === "google" ? "Google" : provider === "github" ? "GitHub" : "email and password";
   const html = `
     <div style="font-family:Arial,sans-serif;background:#06111f;color:#e8f3ff;padding:24px">
@@ -81,13 +93,22 @@ async function sendWelcomeEmail({ email, username, provider }) {
       </div>
     </div>
   `;
-  await transport.sendMail({
-    from: SMTP_FROM,
-    to: email,
-    subject: "Welcome to OSINT RED TEAM PRO",
-    text: `Hello ${username},\n\nWelcome to OSINT RED TEAM PRO.\n\nYour account is active and gives you access to curated OSINT, reconnaissance, threat intelligence, reporting, and monitoring workflows built for security operations and authorized assessments.\n\nCurrent sign-in method: ${signInMethod}.\n\nIf you signed in with Google or GitHub, open Account Security after login to set a local password for future username/password sign-in.`,
-    html
-  });
+  const subject = "Welcome to OSINT RED TEAM PRO";
+  const text = `Hello ${username},\n\nWelcome to OSINT RED TEAM PRO.\n\nYour account is active and gives you access to curated OSINT, reconnaissance, threat intelligence, reporting, and monitoring workflows built for security operations and authorized assessments.\n\nCurrent sign-in method: ${signInMethod}.\n\nIf you signed in with Google or GitHub, open Account Security after login to set a local password for future username/password sign-in.`;
+  const resend = getResendClient();
+  if (resend) {
+    await resend.emails.send({
+      from: MAIL_FROM,
+      to: email,
+      subject,
+      text,
+      html
+    });
+    return true;
+  }
+  const transport = getMailTransport();
+  if (!transport) return false;
+  await transport.sendMail({ from: SMTP_FROM, to: email, subject, text, html });
   return true;
 }
 
@@ -107,8 +128,6 @@ async function lookupLoginLocation(ip) {
 }
 
 async function sendLoginAlertEmail({ email, username, ip, userAgent, provider }) {
-  const transport = getMailTransport();
-  if (!transport) return false;
   const cleanIp = normalizeIp(ip) || "Unknown IP";
   const location = await lookupLoginLocation(cleanIp);
   const method = provider === "google" ? "Google" : provider === "github" ? "GitHub" : "email/password";
@@ -140,13 +159,22 @@ async function sendLoginAlertEmail({ email, username, ip, userAgent, provider })
       </div>
     </div>
   `;
-  await transport.sendMail({
-    from: SMTP_FROM,
-    to: email,
-    subject: "OSINT RED TEAM PRO login alert",
-    text: `Hello ${username},\n\nYour account was just used to sign in.\n\nTime: ${when}\nMethod: ${method}\nIP: ${cleanIp}\nLocation: ${location}\nDevice / Browser: ${String(userAgent || "Unknown device")}\n\nIf this was not you, change your password immediately and review recent account activity.`,
-    html
-  });
+  const subject = "OSINT RED TEAM PRO login alert";
+  const text = `Hello ${username},\n\nYour account was just used to sign in.\n\nTime: ${when}\nMethod: ${method}\nIP: ${cleanIp}\nLocation: ${location}\nDevice / Browser: ${String(userAgent || "Unknown device")}\n\nIf this was not you, change your password immediately and review recent account activity.`;
+  const resend = getResendClient();
+  if (resend) {
+    await resend.emails.send({
+      from: MAIL_FROM,
+      to: email,
+      subject,
+      text,
+      html
+    });
+    return true;
+  }
+  const transport = getMailTransport();
+  if (!transport) return false;
+  await transport.sendMail({ from: SMTP_FROM, to: email, subject, text, html });
   return true;
 }
 
