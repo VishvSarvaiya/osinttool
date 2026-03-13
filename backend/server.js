@@ -284,9 +284,12 @@ async function initDb() {
       type TEXT NOT NULL,
       target TEXT NOT NULL,
       status TEXT NOT NULL,
-      detail TEXT
+      detail TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
+
+  await q("ALTER TABLE scan_history ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()");
 
   await q(`
     CREATE TABLE IF NOT EXISTS intel_feedback (
@@ -471,7 +474,7 @@ app.post("/api/team", authRequired, asyncWrap(async (req, res) => {
 
 app.get("/api/history", authRequired, asyncWrap(async (req, res) => {
   const { rows } = await q(
-    `SELECT time,type,target,status,detail
+    `SELECT time,type,target,status,detail,created_at
      FROM scan_history
      WHERE user_id=$1
      ORDER BY id DESC
@@ -487,12 +490,13 @@ app.post("/api/history", authRequired, asyncWrap(async (req, res) => {
   const target = String(req.body.target || "").slice(0, 200);
   const status = String(req.body.status || "").slice(0, 20);
   const detail = String(req.body.detail || "").slice(0, 1000);
+  const createdAt = new Date().toISOString();
   if (!type || !target || !status) return res.status(400).json({ error: "invalid history payload" });
 
   await q(
-    `INSERT INTO scan_history(user_id,time,type,target,status,detail)
-     VALUES($1,$2,$3,$4,$5,$6)`,
-    [req.user.id, time, type, target, status, detail]
+    `INSERT INTO scan_history(user_id,time,type,target,status,detail,created_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7)`,
+    [req.user.id, time, type, target, status, detail, createdAt]
   );
   res.json({ ok: true });
 }));
@@ -771,14 +775,41 @@ app.get("/api/admin/db-view", asyncWrap(async (req, res) => {
     return res.status(403).send("Forbidden");
   }
 
-  const users = (await q("SELECT username,email,role,disabled,created_at FROM users ORDER BY username")).rows;
-  const logs = (await q("SELECT username,login_time,ip,ok FROM login_logs ORDER BY id DESC LIMIT 100")).rows;
-  const history = (await q(`
-    SELECT u.username, h.time, h.type, h.target, h.status
+  const users = (await q(`
+    SELECT
+      u.id,
+      u.username,
+      u.email,
+      u.role,
+      u.disabled,
+      u.created_at,
+      MAX(l.login_time) AS last_login
+    FROM users u
+    LEFT JOIN login_logs l ON l.username=u.username
+    GROUP BY u.id, u.username, u.email, u.role, u.disabled, u.created_at
+    ORDER BY COALESCE(MAX(l.login_time), u.created_at) DESC, u.username ASC
+  `)).rows;
+
+  const loginEvents = (await q(`
+    SELECT username, login_time, ip, ok
+    FROM login_logs
+    ORDER BY id DESC
+    LIMIT 3000
+  `)).rows;
+
+  const actionEvents = (await q(`
+    SELECT
+      u.username,
+      h.time,
+      h.type,
+      h.target,
+      h.status,
+      h.detail,
+      h.created_at
     FROM scan_history h
     JOIN users u ON u.id=h.user_id
     ORDER BY h.id DESC
-    LIMIT 200
+    LIMIT 5000
   `)).rows;
 
   function esc(v) {
@@ -796,22 +827,188 @@ app.get("/api/admin/db-view", asyncWrap(async (req, res) => {
     return `<table border="1" cellspacing="0" cellpadding="6">${head}${body}</table>`;
   }
 
+  const usersJson = JSON.stringify(users).replace(/</g, "\\u003c");
+  const loginEventsJson = JSON.stringify(loginEvents).replace(/</g, "\\u003c");
+  const actionEventsJson = JSON.stringify(actionEvents).replace(/</g, "\\u003c");
+
   const html = `
   <html><head><title>OSINT DB View</title>
   <style>
     body{font-family:monospace;background:#0b1220;color:#d9ebff;padding:16px}
-    h2{margin-top:20px}
+    h1{margin:0 0 10px 0}
+    h2{margin:8px 0 10px 0}
+    .meta{color:#9dc0e8;font-size:12px;margin-bottom:12px}
+    .layout{display:grid;grid-template-columns:360px 1fr;gap:14px;align-items:start}
+    .card{background:#071021;border:1px solid #234;padding:10px}
+    .panel{max-height:80vh;overflow:auto}
+    .userRow{cursor:pointer}
+    .userRow:hover{background:#11233f}
+    .userRow.active{background:#163a6b}
     table{width:100%;background:#071021;border-color:#234}
-    th{background:#10243f}
+    th{background:#10243f;position:sticky;top:0;z-index:1}
     td,th{font-size:12px}
+    .pill{display:inline-block;padding:2px 8px;border:1px solid #335b8b;border-radius:999px;font-size:11px}
+    .good{color:#8df0b1}
+    .warn{color:#ffd281}
+    .bad{color:#ff9aa8}
+    @media (max-width: 980px){
+      .layout{grid-template-columns:1fr}
+    }
   </style></head><body>
     <h1>OSINT Database View (Postgres)</h1>
-    <h2>Users</h2>
-    ${table(["username","email","role","disabled","created_at"], users)}
-    <h2>Recent Login Logs</h2>
-    ${table(["username","login_time","ip","ok"], logs)}
-    <h2>Recent Scan History</h2>
-    ${table(["username","time","type","target","status"], history)}
+    <div class="meta">Click a user to see their last login and actions done since that login.</div>
+
+    <div class="layout">
+      <div class="card panel">
+        <h2>Users With Last Login</h2>
+        <table border="1" cellspacing="0" cellpadding="6">
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Role</th>
+              <th>Last Login</th>
+            </tr>
+          </thead>
+          <tbody id="usersTbody"></tbody>
+        </table>
+      </div>
+
+      <div class="card panel">
+        <h2 id="selectedTitle">User Activity</h2>
+        <div id="selectedMeta" class="meta"></div>
+
+        <h3>Actions Since Last Login</h3>
+        <table border="1" cellspacing="0" cellpadding="6">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Type</th>
+              <th>Target</th>
+              <th>Status</th>
+              <th>Detail</th>
+            </tr>
+          </thead>
+          <tbody id="sessionActionsTbody"></tbody>
+        </table>
+
+        <h3>Recent Login Attempts</h3>
+        <table border="1" cellspacing="0" cellpadding="6">
+          <thead>
+            <tr>
+              <th>Login Time</th>
+              <th>IP</th>
+              <th>Result</th>
+            </tr>
+          </thead>
+          <tbody id="loginsTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <script>
+      const users = ${usersJson};
+      const loginEvents = ${loginEventsJson};
+      const actionEvents = ${actionEventsJson};
+      let selectedUser = users.length ? users[0].username : null;
+
+      function esc(v){
+        return String(v ?? "")
+          .replace(/&/g,"&amp;")
+          .replace(/</g,"&lt;")
+          .replace(/>/g,"&gt;")
+          .replace(/\"/g,"&quot;")
+          .replace(/'/g,"&#39;");
+      }
+
+      function fmtTime(v){
+        if(!v) return "never";
+        const d = new Date(v);
+        if(Number.isNaN(d.getTime())) return String(v);
+        return d.toLocaleString();
+      }
+
+      function renderUsers(){
+        const tbody = document.getElementById("usersTbody");
+        if(!tbody) return;
+        tbody.innerHTML = users.map((u)=>{
+          const active = u.username === selectedUser ? "active" : "";
+          const role = u.role === "admin" ? "<span class=\"pill\">ADMIN</span>" : "<span class=\"pill\">USER</span>";
+          return "<tr class=\"userRow " + active + "\" data-user=\"" + esc(u.username) + "\">"+
+            "<td>" + esc(u.username) + (Number(u.disabled)===1?" <span class=\"bad\">(disabled)</span>":"") + "</td>"+
+            "<td>" + role + "</td>"+
+            "<td>" + esc(fmtTime(u.last_login)) + "</td>"+
+          "</tr>";
+        }).join("");
+
+        tbody.querySelectorAll(".userRow").forEach((row)=>{
+          row.addEventListener("click", ()=>{
+            selectedUser = row.getAttribute("data-user");
+            renderUsers();
+            renderUserDetail();
+          });
+        });
+      }
+
+      function renderUserDetail(){
+        const user = users.find((u)=>u.username===selectedUser);
+        const title = document.getElementById("selectedTitle");
+        const meta = document.getElementById("selectedMeta");
+        const loginsTbody = document.getElementById("loginsTbody");
+        const actionsTbody = document.getElementById("sessionActionsTbody");
+        if(!title || !meta || !loginsTbody || !actionsTbody) return;
+
+        if(!user){
+          title.textContent = "User Activity";
+          meta.textContent = "No user selected.";
+          loginsTbody.innerHTML = "";
+          actionsTbody.innerHTML = "";
+          return;
+        }
+
+        const userLogins = loginEvents
+          .filter((e)=>e.username===user.username)
+          .sort((a,b)=> new Date(b.login_time).getTime() - new Date(a.login_time).getTime());
+
+        const lastLoginIso = user.last_login ? new Date(user.last_login).toISOString() : null;
+        const sessionActions = actionEvents
+          .filter((e)=>e.username===user.username)
+          .filter((e)=>{
+            if(!lastLoginIso) return true;
+            const t = new Date(e.created_at || e.time).getTime();
+            const cutoff = new Date(lastLoginIso).getTime();
+            if(Number.isNaN(t) || Number.isNaN(cutoff)) return true;
+            return t >= cutoff;
+          })
+          .sort((a,b)=> new Date(b.created_at || b.time).getTime() - new Date(a.created_at || a.time).getTime())
+          .slice(0, 500);
+
+        title.textContent = "User Activity: " + user.username;
+        meta.innerHTML = "Email: <b>" + esc(user.email) + "</b> | Role: <b>" + esc(user.role) + "</b> | Last Login: <b>" + esc(fmtTime(user.last_login)) + "</b> | Session Actions: <b>" + sessionActions.length + "</b>";
+
+        loginsTbody.innerHTML = userLogins.slice(0,200).map((l)=>{
+          return "<tr>"+
+            "<td>" + esc(fmtTime(l.login_time)) + "</td>"+
+            "<td>" + esc(l.ip || "n/a") + "</td>"+
+            "<td class=\"" + (Number(l.ok)===1?"good":"bad") + "\">" + (Number(l.ok)===1?"success":"failed") + "</td>"+
+          "</tr>";
+        }).join("") || "<tr><td colspan=\"3\" class=\"warn\">No login records</td></tr>";
+
+        actionsTbody.innerHTML = sessionActions.map((a)=>{
+          const st = String(a.status || "").toUpperCase();
+          const cls = st === "OK" ? "good" : (st === "WARN" ? "warn" : "bad");
+          return "<tr>"+
+            "<td>" + esc(fmtTime(a.created_at || a.time)) + "</td>"+
+            "<td>" + esc(a.type || "") + "</td>"+
+            "<td>" + esc(a.target || "") + "</td>"+
+            "<td class=\"" + cls + "\">" + esc(st || "N/A") + "</td>"+
+            "<td>" + esc(a.detail || "") + "</td>"+
+          "</tr>";
+        }).join("") || "<tr><td colspan=\"5\" class=\"warn\">No actions after last login</td></tr>";
+      }
+
+      renderUsers();
+      renderUserDetail();
+    </script>
   </body></html>`;
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.send(html);
