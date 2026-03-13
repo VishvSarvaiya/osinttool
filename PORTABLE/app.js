@@ -2160,6 +2160,135 @@ return "Overall interpretation: HTTPS appears active, certificates are visible i
 return "Overall interpretation: SSL/TLS result is inconclusive because external providers were unavailable.";
 }
 
+function collectHtmlMatches(html, regex){
+let out=[];
+let seen=new Set();
+let m;
+while((m=regex.exec(html))!==null){
+let v=String(m[1]||m[0]||"").trim();
+if(v && !seen.has(v)){
+seen.add(v);
+out.push(v);
+}
+if(out.length>=20) break;
+}
+return out;
+}
+
+function parseFormDetails(html){
+let forms=[...html.matchAll(/<form\b[^>]*?(action=["']?([^"' >]+))?[^>]*?(method=["']?([^"' >]+))?[^>]*>/ig)];
+return forms.slice(0,12).map(m=>({
+action:(m[2]||"").trim(),
+method:(m[4]||"GET").trim().toUpperCase()
+}));
+}
+
+function findQueryParamHints(html){
+let names=new Set();
+let risky=["id","item","product","cat","category","uid","user","account","order","news","article","page","post","pid"];
+let hrefs=collectHtmlMatches(html,/href=["']([^"']+\?[^"']+)["']/ig);
+hrefs.forEach(h=>{
+try{
+let u=new URL(h,"https://local.test");
+for(let [k] of u.searchParams.entries()){
+if(risky.includes(k.toLowerCase())) names.add(k.toLowerCase());
+}
+}catch(e){}
+});
+return Array.from(names);
+}
+
+function findSqlErrorPatterns(html){
+let patterns=[
+{name:"MySQL",re:/sql syntax.*mysql|warning.*mysql_|mysqli?_fetch|supplied argument is not a valid mysql/i},
+{name:"PostgreSQL",re:/postgresql.*error|pg_query\(\)|pg_exec\(\)|psql:/i},
+{name:"MSSQL",re:/unclosed quotation mark after the character string|microsoft ole db provider for sql server|sqlserverexception/i},
+{name:"Oracle",re:/\bora-\d{4,5}\b|oracle error/i},
+{name:"SQLite",re:/sqlite_exception|sqlite3::|near \".*\": syntax error/i},
+{name:"ODBC",re:/odbc sql server driver|odbc microsoft access driver/i}
+];
+let hits=[];
+patterns.forEach(p=>{ if(p.re.test(html)) hits.push(p.name); });
+return hits;
+}
+
+function scoreWebVulnFindings(findings){
+let score=0;
+if(findings.dirListing) score+=18;
+if(findings.adminHints.length) score+=12;
+if(findings.backupHints.length) score+=18;
+if(findings.sqlErrors.length) score+=28;
+if(findings.sqliParams.length) score+=16;
+if(findings.forms.length>2) score+=8;
+if(findings.inlineSecrets.length) score+=16;
+return Math.max(0,Math.min(100,score));
+}
+
+async function scanWebVuln(){
+let input=(document.getElementById("webVulnInput").value||"").trim();
+let out=document.getElementById("webVulnOutput");
+out.innerHTML="";
+if(!input){ log(out,"Enter website URL first.","warn"); return; }
+let host=normalizeHost(input);
+let url=/^https?:\/\//i.test(input)?input:"https://"+host;
+log(out,"Running safe website vulnerability checks for "+host+" ...");
+log(out,"Passive detection only. Use authorized targets.","warn");
+try{
+let html=await fetchTextWithFallback(url);
+let findings={
+dirListing:/<title>\s*index of\b|directory listing for|parent directory<\/a>/i.test(html),
+adminHints:collectHtmlMatches(html,/(?:href|action)=["']([^"']*(?:admin|dashboard|panel|signin|login)[^"']*)["']/ig),
+backupHints:collectHtmlMatches(html,/(?:href|src)=["']([^"']*\.(?:bak|old|backup|sql|env|zip|tar|gz|log|conf|ini))["']/ig),
+forms:parseFormDetails(html),
+sqliParams:findQueryParamHints(html),
+sqlErrors:findSqlErrorPatterns(html),
+inlineSecrets:collectHtmlMatches(html,/(AIza[0-9A-Za-z\-_]{20,}|sk_live_[0-9A-Za-z]+|api[_-]?key["'\s:=]+[0-9A-Za-z\-_]{8,})/ig)
+};
+
+let score=scoreWebVulnFindings(findings);
+let level=score>=70?"HIGH":(score>=40?"MEDIUM":"LOW");
+
+log(out,"Target: "+host,"good");
+if(findings.dirListing) log(out,"Directory listing indicator found.","bad");
+else log(out,"Directory listing indicator: none","good");
+
+log(out,"Admin/Login surface hints: "+findings.adminHints.length,findings.adminHints.length?"warn":"good");
+if(findings.adminHints.length) log(out,"  "+findings.adminHints.slice(0,6).join(" | "));
+
+log(out,"Backup/Config file hints: "+findings.backupHints.length,findings.backupHints.length?"bad":"good");
+if(findings.backupHints.length) log(out,"  "+findings.backupHints.slice(0,6).join(" | "));
+
+log(out,"Forms discovered: "+findings.forms.length,findings.forms.length?"good":"warn");
+if(findings.forms.length){
+findings.forms.slice(0,6).forEach(f=>{
+log(out,"  Form -> method="+(f.method||"GET")+" action="+(f.action||"current-page"));
+});
+}
+
+log(out,"SQL injection surface hints: "+findings.sqliParams.length,findings.sqliParams.length?"warn":"good");
+if(findings.sqliParams.length){
+log(out,"  Dynamic parameters: "+findings.sqliParams.join(", "),"warn");
+}
+
+log(out,"SQL error indicators: "+findings.sqlErrors.length,findings.sqlErrors.length?"bad":"good");
+if(findings.sqlErrors.length){
+log(out,"  Error families: "+findings.sqlErrors.join(", "),"bad");
+}
+
+log(out,"Inline secret patterns: "+findings.inlineSecrets.length,findings.inlineSecrets.length?"bad":"good");
+if(findings.inlineSecrets.length){
+log(out,"  Potential secret fragments detected in client-side HTML.","bad");
+}
+
+log(out,"Website Risk: "+level+" ("+score+"/100)",level==="LOW"?"good":"warn");
+let status=level==="LOW"?"OK":"WARN";
+addHistory("WEB-VULN",host,status,"risk="+level+",score="+score+",forms="+findings.forms.length+",sqli="+findings.sqliParams.length+",sqlerr="+findings.sqlErrors.length);
+}catch(e){
+log(out,"Website vulnerability check failed.","bad");
+addHistory("WEB-VULN",host,"FAIL","network/CORS/API issue");
+}
+}
+
 async function scanSSL(){
 let input=document.getElementById("sslInput").value.trim();
 let out=document.getElementById("sslOutput");

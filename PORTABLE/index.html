@@ -74,6 +74,7 @@
     <button data-module="packet" class="redOnly" onclick="showModule('packet')">Packet Analyzer</button>
     <button data-module="threat" class="redOnly" onclick="showModule('threat')">Threat Simulator</button>
     <button data-module="leak" class="redOnly" onclick="showModule('leak')">Website Leak Check</button>
+    <button data-module="webvuln" class="redOnly" onclick="showModule('webvuln')">Web Vuln Check</button>
     <button data-module="recon" class="redOnly" onclick="showModule('recon')">Recon Graph Engine</button>
     <button data-module="username" class="redOnly" onclick="showModule('username')">Username Hunter</button>
     <button data-module="meta" class="redOnly" onclick="showModule('meta')">Metadata Extractor</button>
@@ -123,6 +124,7 @@
         <button class="homeCard redOnly" onclick="showModule('packet')">Packet Analyzer</button>
         <button class="homeCard redOnly" onclick="showModule('threat')">Threat Simulator</button>
         <button class="homeCard redOnly" onclick="showModule('leak')">Website Leak Check</button>
+        <button class="homeCard redOnly" onclick="showModule('webvuln')">Web Vuln Check</button>
         <button class="homeCard redOnly" onclick="showModule('recon')">Recon Graph Engine</button>
         <button class="homeCard redOnly" onclick="showModule('username')">Username Hunter</button>
         <button class="homeCard redOnly" onclick="showModule('meta')">Metadata Extractor</button>
@@ -369,6 +371,13 @@
       <button onclick="scanSurface()">BUILD GRAPH</button>
       <canvas id="surfaceGraph" width="900" height="260"></canvas>
       <div id="surfaceOutput" class="terminal"></div>
+    </div>
+
+    <div id="webvuln" class="module redOnly">
+      <h3>Website Vulnerability Check</h3>
+      <input id="webVulnInput" placeholder="Enter website URL or domain *">
+      <button onclick="scanWebVuln()">RUN SAFE CHECKS</button>
+      <div id="webVulnOutput" class="terminal"></div>
     </div>
 
     <div id="aithreat" class="module blueOnly">
