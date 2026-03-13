@@ -935,14 +935,18 @@ githubBtn.disabled=!backendReady || !oauthProviders.github;
 githubBtn.classList.toggle("ready",!!(backendReady && oauthProviders.github));
 }
 if(googleState){
-googleState.innerText=backendReady && oauthProviders.google ? "Ready" : "Setup needed";
+let ready=backendReady && oauthProviders.google;
+googleState.innerText=ready ? "" : "Setup needed";
+googleState.classList.toggle("hidden",ready);
 }
 if(githubState){
-githubState.innerText=backendReady && oauthProviders.github ? "Ready" : "Setup needed";
+let ready=backendReady && oauthProviders.github;
+githubState.innerText=ready ? "" : "Setup needed";
+githubState.classList.toggle("hidden",ready);
 }
 if(hint){
-if(!backendReady) hint.innerText="Backend is required for trusted Google and GitHub sign-in.";
-else if(oauthProviders.google || oauthProviders.github) hint.innerText="Trusted provider login is enabled. Choose Google or GitHub to continue instantly.";
+if(!backendReady) hint.innerText="Backend is required for social sign-in.";
+else if(oauthProviders.google || oauthProviders.github) hint.innerText="";
 else hint.innerText="Configure Google or GitHub OAuth in backend environment to enable trusted social sign-in.";
 }
 }
