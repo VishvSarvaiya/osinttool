@@ -17,6 +17,11 @@ const ADMIN_USER = "vishv";
 const ADMIN_PASS = process.env.ADMIN_PASS || (IS_PROD ? "" : DEFAULT_ADMIN_PASS);
 const DATABASE_URL = process.env.DATABASE_URL || "";
 const BCRYPT_ROUNDS = Math.max(10, Number(process.env.BCRYPT_ROUNDS || 12) || 12);
+const BACKEND_PUBLIC_URL = process.env.BACKEND_PUBLIC_URL || `http://localhost:${APP_PORT}`;
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
+const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || "";
+const GITHUB_CLIENT_ID = process.env.GITHUB_CLIENT_ID || "";
+const GITHUB_CLIENT_SECRET = process.env.GITHUB_CLIENT_SECRET || "";
 const CORS_ORIGINS = (process.env.CORS_ORIGINS || "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5500,http://127.0.0.1:5500")
   .split(",")
   .map((s) => s.trim())
@@ -31,6 +36,7 @@ const intelFeedCache = {
   phishingDomains: new Set(),
   sourceStats: { maliciousIps: 0, botnetIps: 0, phishingDomains: 0 }
 };
+const oauthStates = new Map();
 
 function clampNumber(v, min, max) {
   return Math.max(min, Math.min(max, v));
@@ -250,12 +256,17 @@ async function initDb() {
       username TEXT NOT NULL UNIQUE,
       email TEXT NOT NULL UNIQUE,
       pass_hash TEXT NOT NULL,
+      auth_provider TEXT,
+      auth_provider_id TEXT,
       role TEXT NOT NULL DEFAULT 'user',
       disabled INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL,
       updated_at TIMESTAMPTZ NOT NULL
     );
   `);
+  await q("ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider TEXT;");
+  await q("ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider_id TEXT;");
+  await q("CREATE UNIQUE INDEX IF NOT EXISTS users_auth_provider_idx ON users(auth_provider, auth_provider_id);");
 
   await q(`
     CREATE TABLE IF NOT EXISTS login_logs (
@@ -327,6 +338,155 @@ function signToken(user) {
   return jwt.sign({ sub: user.id, username: user.username, role: user.role }, JWT_SECRET, { expiresIn: "30d" });
 }
 
+function oauthEnabled(provider) {
+  if (provider === "google") return !!(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET);
+  if (provider === "github") return !!(GITHUB_CLIENT_ID && GITHUB_CLIENT_SECRET);
+  return false;
+}
+
+function oauthRedirectUri(provider) {
+  return `${BACKEND_PUBLIC_URL}/api/oauth/${provider}/callback`;
+}
+
+function createOAuthState(provider) {
+  const value = crypto.randomBytes(24).toString("hex");
+  oauthStates.set(value, { provider, exp: Date.now() + 10 * 60 * 1000 });
+  return value;
+}
+
+function consumeOAuthState(provider, state) {
+  const info = oauthStates.get(state);
+  if (!info) return false;
+  oauthStates.delete(state);
+  return info.provider === provider && info.exp > Date.now();
+}
+
+function oauthFailureRedirect(message) {
+  return `${BACKEND_PUBLIC_URL}/index.html?oauth_error=${encodeURIComponent(message)}`;
+}
+
+function oauthSuccessRedirect(token) {
+  return `${BACKEND_PUBLIC_URL}/index.html?oauth=1&token=${encodeURIComponent(token)}`;
+}
+
+async function ensureUniqueUsername(baseName) {
+  let base = String(baseName || "user").toLowerCase().replace(/[^a-z0-9_.-]/g, "");
+  if (!base) base = "user";
+  if (base.length < 3) base = `${base}user`;
+  base = base.slice(0, 20);
+  let candidate = base;
+  let tries = 0;
+  while (tries < 50) {
+    const exists = await one("SELECT id FROM users WHERE username=$1", [candidate]);
+    if (!exists) return candidate;
+    tries += 1;
+    candidate = `${base.slice(0, Math.max(3, 20 - String(tries).length))}${tries}`;
+  }
+  return `${base.slice(0, 12)}${Date.now().toString().slice(-6)}`;
+}
+
+async function upsertOAuthUser({ provider, providerId, email, displayName }) {
+  const now = new Date().toISOString();
+  const safeEmail = String(email || "").trim().toLowerCase();
+  if (!safeEmail) throw new Error("oauth email missing");
+  let user = await one(
+    "SELECT id,username,email,role,disabled FROM users WHERE auth_provider=$1 AND auth_provider_id=$2",
+    [provider, String(providerId)]
+  );
+  if (user) return user;
+
+  user = await one(
+    "SELECT id,username,email,role,disabled FROM users WHERE lower(email)=$1",
+    [safeEmail]
+  );
+  if (user) {
+    await q(
+      "UPDATE users SET auth_provider=$1, auth_provider_id=$2, updated_at=$3 WHERE id=$4",
+      [provider, String(providerId), now, user.id]
+    );
+    return user;
+  }
+
+  const username = await ensureUniqueUsername(displayName || safeEmail.split("@")[0] || provider);
+  const passHash = bcrypt.hashSync(crypto.randomBytes(32).toString("hex"), BCRYPT_ROUNDS);
+  const inserted = await one(
+    `INSERT INTO users(username,email,pass_hash,auth_provider,auth_provider_id,role,disabled,created_at,updated_at)
+     VALUES($1,$2,$3,$4,$5,'user',0,$6,$6)
+     RETURNING id,username,email,role,disabled`,
+    [username, safeEmail, passHash, provider, String(providerId), now]
+  );
+  return inserted;
+}
+
+async function fetchGoogleProfile(code) {
+  const tokenBody = new URLSearchParams({
+    code,
+    client_id: GOOGLE_CLIENT_ID,
+    client_secret: GOOGLE_CLIENT_SECRET,
+    redirect_uri: oauthRedirectUri("google"),
+    grant_type: "authorization_code"
+  });
+  const tokenData = await fetchJsonWithTimeout("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: tokenBody.toString()
+  });
+  const profile = await fetchJsonWithTimeout("https://openidconnect.googleapis.com/v1/userinfo", {
+    headers: { Authorization: `Bearer ${tokenData.access_token}` }
+  });
+  return {
+    providerId: profile.sub,
+    email: profile.email,
+    displayName: profile.name || profile.given_name || (profile.email || "").split("@")[0]
+  };
+}
+
+async function fetchGithubProfile(code) {
+  const tokenBody = new URLSearchParams({
+    client_id: GITHUB_CLIENT_ID,
+    client_secret: GITHUB_CLIENT_SECRET,
+    code,
+    redirect_uri: oauthRedirectUri("github")
+  });
+  const tokenData = await fetchJsonWithTimeout("https://github.com/login/oauth/access_token", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Accept: "application/json"
+    },
+    body: tokenBody.toString()
+  });
+  const profile = await fetchJsonWithTimeout("https://api.github.com/user", {
+    headers: {
+      Authorization: `Bearer ${tokenData.access_token}`,
+      Accept: "application/vnd.github+json"
+    }
+  });
+  let email = profile.email || "";
+  if (!email) {
+    const emails = await fetchJsonWithTimeout("https://api.github.com/user/emails", {
+      headers: {
+        Authorization: `Bearer ${tokenData.access_token}`,
+        Accept: "application/vnd.github+json"
+      }
+    }).catch(() => []);
+    const primary = Array.isArray(emails) ? (emails.find((x) => x.primary && x.verified) || emails.find((x) => x.verified) || emails[0]) : null;
+    email = primary?.email || "";
+  }
+  return {
+    providerId: profile.id,
+    email,
+    displayName: profile.login || profile.name || (email || "").split("@")[0]
+  };
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [state, info] of oauthStates.entries()) {
+    if (!info || info.exp <= now) oauthStates.delete(state);
+  }
+}, 30_000);
+
 function asyncWrap(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 }
@@ -397,11 +557,103 @@ app.use("/api", apiLimiter);
 
 app.use("/api/login", authLimiter);
 app.use("/api/register", authLimiter);
+app.use("/api/oauth", authLimiter);
 app.use("/api/admin", adminLimiter);
 
 app.get("/api/health", asyncWrap(async (_req, res) => {
   await q("SELECT 1");
   res.json({ ok: true, dbType: "postgres" });
+}));
+
+app.get("/api/oauth/providers", (_req, res) => {
+  res.json({
+    ok: true,
+    providers: {
+      google: oauthEnabled("google"),
+      github: oauthEnabled("github")
+    }
+  });
+});
+
+app.get("/api/oauth/:provider/start", (req, res) => {
+  const provider = String(req.params.provider || "").toLowerCase();
+  if (!oauthEnabled(provider)) return res.redirect(oauthFailureRedirect(`${provider} login is not configured`));
+  const state = createOAuthState(provider);
+
+  if (provider === "google") {
+    const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    url.searchParams.set("client_id", GOOGLE_CLIENT_ID);
+    url.searchParams.set("redirect_uri", oauthRedirectUri("google"));
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("scope", "openid email profile");
+    url.searchParams.set("prompt", "select_account");
+    url.searchParams.set("state", state);
+    return res.redirect(url.toString());
+  }
+
+  if (provider === "github") {
+    const url = new URL("https://github.com/login/oauth/authorize");
+    url.searchParams.set("client_id", GITHUB_CLIENT_ID);
+    url.searchParams.set("redirect_uri", oauthRedirectUri("github"));
+    url.searchParams.set("scope", "read:user user:email");
+    url.searchParams.set("state", state);
+    return res.redirect(url.toString());
+  }
+
+  return res.redirect(oauthFailureRedirect("unsupported oauth provider"));
+});
+
+app.get("/api/oauth/:provider/callback", asyncWrap(async (req, res) => {
+  const provider = String(req.params.provider || "").toLowerCase();
+  const code = String(req.query.code || "");
+  const state = String(req.query.state || "");
+  const oauthError = String(req.query.error || "");
+
+  if (oauthError) return res.redirect(oauthFailureRedirect(`${provider} oauth error: ${oauthError}`));
+  if (!oauthEnabled(provider)) return res.redirect(oauthFailureRedirect(`${provider} login is not configured`));
+  if (!code || !state || !consumeOAuthState(provider, state)) {
+    return res.redirect(oauthFailureRedirect("oauth state validation failed"));
+  }
+
+  let profile;
+  try {
+    profile = provider === "google" ? await fetchGoogleProfile(code) : await fetchGithubProfile(code);
+  } catch {
+    return res.redirect(oauthFailureRedirect(`${provider} profile fetch failed`));
+  }
+
+  if (!profile?.email) {
+    return res.redirect(oauthFailureRedirect(`${provider} account email is required`));
+  }
+
+  const user = await upsertOAuthUser({
+    provider,
+    providerId: profile.providerId,
+    email: profile.email,
+    displayName: profile.displayName
+  });
+
+  if (!user || Number(user.disabled) === 1) {
+    return res.redirect(oauthFailureRedirect("account unavailable"));
+  }
+
+  const token = signToken(user);
+  const teamRow = await one("SELECT team_mode FROM user_settings WHERE user_id=$1", [user.id]);
+  const team = teamRow?.team_mode || "blue";
+  await q(
+    `INSERT INTO user_settings(user_id,team_mode,updated_at)
+     VALUES($1,$2,$3)
+     ON CONFLICT(user_id)
+     DO UPDATE SET updated_at=EXCLUDED.updated_at`,
+    [user.id, team, new Date().toISOString()]
+  );
+  await q(
+    `INSERT INTO login_logs(username,login_time,ip,user_agent,ok)
+     VALUES($1,$2,$3,$4,$5)`,
+    [user.username, new Date().toISOString(), String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || ""), String(req.headers["user-agent"] || ""), 1]
+  );
+
+  return res.redirect(oauthSuccessRedirect(token));
 }));
 
 app.post("/api/register", asyncWrap(async (req, res) => {

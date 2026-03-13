@@ -31,6 +31,7 @@ let mapTimer=null;
 let mapEvents=[];
 let mapBgImage=null;
 let mapBgLoaded=false;
+let oauthProviders={ google:false, github:false };
 const MAP_BG_URL="https://upload.wikimedia.org/wikipedia/commons/8/80/World_map_-_low_resolution.svg";
 const WORLD_MAP_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500"><rect width="1200" height="500" fill="#d9dce2"/><g fill="#66aef6"><path d="M33 175l43-34 95-31 102 13 59 49 23 49-17 55-66 22-46 44-98-7-89-31-31-68z"/><path d="M250 342l58 44 34 69-18 115-58 62-43-58-22-83 13-82z"/><path d="M445 130l26-17 53-2 39 23-17 28-44 9-42-14z"/><path d="M500 189l44-28 77-13 51 39 8 49-34 50-56 9-44-24-22-50z"/><path d="M586 293l43 24 58 63 6 109-42 105-71-42-44-88 6-82z"/><path d="M670 167l88-24 132-10 165 23 88 65 17 60-38 47-118 53-165 8-134-33-58-70z"/><path d="M931 392l104-6 64 41 31 56-64 22-84-14-42-53z"/><path d="M1114 449l36 24 11 25-24 15-33-17-8-28z"/><path d="M1005 111l24-15 24 10 6 24-17 19-28-5z"/><path d="M892 158l22-14 17 6 7 15-7 16-20 7-16-8z"/><path d="M113 103l29-15 27 10 8 22-10 18-30 5-22-12z"/></g></svg>`;
 const MAP_NODES=[
@@ -916,6 +917,91 @@ teamScreen.classList.remove("hidden");
 authScreen.classList.remove("hidden");
 teamScreen.classList.add("hidden");
 appLayout.classList.add("locked");
+}
+}
+
+function setOAuthButtonsState(){
+let googleBtn=document.getElementById("googleAuthBtn");
+let githubBtn=document.getElementById("githubAuthBtn");
+let hint=document.getElementById("oauthHint");
+if(googleBtn){
+googleBtn.disabled=!backendReady || !oauthProviders.google;
+googleBtn.innerText=oauthProviders.google ? "Google" : "Google Unavailable";
+}
+if(githubBtn){
+githubBtn.disabled=!backendReady || !oauthProviders.github;
+githubBtn.innerText=oauthProviders.github ? "GitHub" : "GitHub Unavailable";
+}
+if(hint){
+if(!backendReady) hint.innerText="Backend is required for trusted Google and GitHub sign-in.";
+else if(oauthProviders.google || oauthProviders.github) hint.innerText="Trusted provider login is enabled. Choose Google or GitHub to continue instantly.";
+else hint.innerText="Configure Google or GitHub OAuth in backend environment to enable trusted social sign-in.";
+}
+}
+
+async function loadOAuthProviders(){
+oauthProviders={ google:false, github:false };
+if(!backendReady){
+setOAuthButtonsState();
+return;
+}
+try{
+let data=await apiRequest("/oauth/providers",{auth:false});
+oauthProviders={
+google:!!data.providers?.google,
+github:!!data.providers?.github
+};
+}catch(e){
+oauthProviders={ google:false, github:false };
+}
+setOAuthButtonsState();
+}
+
+function startOAuth(provider){
+let status=document.getElementById("authStatus");
+if(!backendReady){
+if(status){
+status.classList.add("bad");
+status.innerText="Backend required for social sign-in.";
+}
+setOAuthButtonsState();
+return;
+}
+if(!oauthProviders[provider]){
+if(status){
+status.classList.add("bad");
+status.innerText=provider+" login is not configured yet.";
+}
+return;
+}
+window.location.href=API_BASE+"/oauth/"+provider+"/start";
+}
+
+function handleOAuthCallbackFromUrl(){
+let params=new URLSearchParams(window.location.search);
+let oauthToken=params.get("token");
+let oauthFlag=params.get("oauth");
+let oauthError=params.get("oauth_error");
+let changed=false;
+if(oauthToken && oauthFlag==="1"){
+apiToken=oauthToken;
+localStorage.setItem(API_TOKEN_KEY,apiToken);
+changed=true;
+}
+if(oauthError){
+let status=document.getElementById("authStatus");
+if(status){
+status.classList.add("bad");
+status.innerText=oauthError;
+}
+changed=true;
+}
+if(changed){
+params.delete("token");
+params.delete("oauth");
+params.delete("oauth_error");
+let next=params.toString();
+window.history.replaceState({},document.title,window.location.pathname+(next?("?"+next):"")+window.location.hash);
 }
 }
 
@@ -3165,12 +3251,14 @@ window.addEventListener("resize",syncMobileSidebar);
 const sb=document.getElementById("soundBtn");
 if(sb) sb.innerText=soundEnabled?"SOUND ON":"SOUND OFF";
 startThreatMap();
+handleOAuthCallbackFromUrl();
 try{
 let h=await apiRequest("/health",{auth:false});
 backendReady=!!h.ok;
 }catch(e){
 backendReady=false;
 }
+await loadOAuthProviders();
 
 if(REQUIRE_BACKEND && !backendReady){
 currentUser=null;

@@ -13,12 +13,23 @@
 
 <div id="authScreen" class="authScreen">
   <div class="authCard">
+    <div class="authBadgeRow">
+      <span class="authBadge">Secure Access</span>
+      <span class="authBadge">Trusted Login</span>
+    </div>
     <h1>ROOT ACCESS</h1>
     <p>authenticate to open security operations console</p>
+    <div class="authTrustText">Real account access with backend verification, encrypted sessions, and auditable sign-in history.</div>
     <div class="authTabs">
       <button id="loginTab" class="authTab active" onclick="setAuthMode('login')">SIGN IN</button>
       <button id="registerTab" class="authTab" onclick="setAuthMode('register')">REGISTER</button>
     </div>
+    <div class="oauthRow">
+      <button id="googleAuthBtn" class="oauthBtn oauthGoogle" onclick="startOAuth('google')">Google</button>
+      <button id="githubAuthBtn" class="oauthBtn oauthGithub" onclick="startOAuth('github')">GitHub</button>
+    </div>
+    <div id="oauthHint" class="oauthHint">Configure Google or GitHub OAuth in backend environment to enable trusted social sign-in.</div>
+    <div class="authDivider"><span>or continue with email</span></div>
     <input id="authUser" placeholder="Username or Email *">
     <input id="authEmail" class="registerOnly" hidden placeholder="Email *">
     <input id="authPass" type="password" placeholder="Password *">

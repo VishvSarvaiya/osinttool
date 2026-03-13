@@ -233,6 +233,33 @@ text-transform:uppercase;
 font-size:12px;
 }
 
+.authBadgeRow{
+display:flex;
+gap:8px;
+margin-bottom:10px;
+flex-wrap:wrap;
+}
+
+.authBadge{
+padding:5px 9px;
+border:1px solid var(--border);
+background:rgba(8,26,45,0.9);
+color:var(--text);
+font-size:11px;
+letter-spacing:.5px;
+text-transform:uppercase;
+}
+
+.authTrustText{
+margin:-4px 0 14px;
+padding:10px 12px;
+border:1px solid rgba(39,176,255,0.18);
+background:linear-gradient(180deg, rgba(10,26,46,0.55), rgba(6,17,32,0.68));
+color:#dff4ff;
+font-size:12px;
+line-height:1.45;
+}
+
 .authTabs{
 display:flex;
 gap:8px;
@@ -260,6 +287,74 @@ background:linear-gradient(180deg, #12314f, #0b2238);
 width:100%;
 margin-right:0;
 margin-bottom:10px;
+}
+
+.oauthRow{
+display:grid;
+grid-template-columns:1fr 1fr;
+gap:10px;
+margin-bottom:10px;
+}
+
+.oauthBtn{
+width:100%;
+margin-top:0;
+padding:12px;
+border:1px solid var(--border);
+font-family:"Orbitron", monospace;
+font-size:13px;
+cursor:pointer;
+letter-spacing:.5px;
+}
+
+.oauthBtn[disabled]{
+opacity:.55;
+cursor:not-allowed;
+}
+
+.oauthGoogle{
+background:linear-gradient(180deg,#12314f,#0b2238);
+color:#f5fbff;
+}
+
+.oauthGithub{
+background:linear-gradient(180deg,#171f2a,#0d131b);
+color:#f5fbff;
+}
+
+.oauthBtn:hover{
+border-color:var(--accentHot);
+box-shadow:0 0 12px rgba(39,176,255,0.24), 0 0 18px rgba(255,53,93,0.18);
+}
+
+.oauthHint{
+font-size:11px;
+color:var(--muted);
+margin:0 0 12px;
+line-height:1.4;
+}
+
+.authDivider{
+display:flex;
+align-items:center;
+justify-content:center;
+margin:12px 0 10px;
+color:var(--muted);
+font-size:11px;
+text-transform:uppercase;
+letter-spacing:.7px;
+}
+
+.authDivider::before,
+.authDivider::after{
+content:"";
+flex:1;
+height:1px;
+background:linear-gradient(90deg, transparent, rgba(39,176,255,0.28), transparent);
+}
+
+.authDivider span{
+padding:0 10px;
 }
 
 .authCard button{

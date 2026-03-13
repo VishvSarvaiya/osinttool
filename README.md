@@ -46,7 +46,14 @@ Unified Blue Team and Red Team (safe simulation) web platform with a frontend co
 - User-centric DB browser:
   - list of users with last login
   - click a user to see actions since their last login
-  - recent login attempts per user
+- recent login attempts per user
+
+### Trusted Login
+- Username and email login
+- Google OAuth login
+- GitHub OAuth login
+- New OAuth users are created automatically as standard users
+- `vishv` remains the only admin account
 
 ## Backend Data Model
 - users: account profile, role, disabled state
@@ -75,20 +82,36 @@ Health check:
 - JWT_SECRET
 - ADMIN_PASS
 - CORS_ORIGINS
+- BACKEND_PUBLIC_URL
 
 Optional:
 - BCRYPT_ROUNDS
 - INTEL_HTTP_TIMEOUT_MS
 - INTEL_FEED_TTL_MS
+- GOOGLE_CLIENT_ID
+- GOOGLE_CLIENT_SECRET
+- GITHUB_CLIENT_ID
+- GITHUB_CLIENT_SECRET
 
 Example:
 ```powershell
 $env:DATABASE_URL="postgres://user:password@host:5432/dbname"
 $env:JWT_SECRET="use-a-long-random-secret"
 $env:ADMIN_PASS="change-admin-password"
+$env:BACKEND_PUBLIC_URL="http://localhost:8787"
 $env:CORS_ORIGINS="http://localhost:5500,http://127.0.0.1:5500"
 npm start
 ```
+
+## OAuth Setup
+Google and GitHub sign-in are optional. To enable them:
+
+1. Create OAuth credentials in Google Cloud and GitHub Developer Settings.
+2. Set callback URLs:
+   - Google: `https://your-domain/api/oauth/google/callback`
+   - GitHub: `https://your-domain/api/oauth/github/callback`
+3. Add the client ID and client secret values to backend environment variables.
+4. Set `BACKEND_PUBLIC_URL` to your live backend/frontend URL.
 
 ## Deploy to Render
 1. Push repository to GitHub.
