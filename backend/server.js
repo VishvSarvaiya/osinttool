@@ -165,6 +165,7 @@ function adminRequired(req, res, next) {
 
 const app = express();
 app.set("trust proxy", 1);
+app.disable("x-powered-by");
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors({
   origin(origin, cb) {
@@ -185,8 +186,27 @@ const authLimiter = rateLimit({
   message: { error: "too many attempts, try later" }
 });
 
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "rate limit exceeded" }
+});
+
+const adminLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 80,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "too many admin requests" }
+});
+
+app.use("/api", apiLimiter);
+
 app.use("/api/login", authLimiter);
 app.use("/api/register", authLimiter);
+app.use("/api/admin", adminLimiter);
 
 app.get("/api/health", asyncWrap(async (_req, res) => {
   await q("SELECT 1");
