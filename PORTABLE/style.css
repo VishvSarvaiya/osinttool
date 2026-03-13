@@ -210,8 +210,8 @@ box-shadow:0 0 22px rgba(255,53,93,0.35);
 }
 
 .authCard{
-width:min(460px,100%);
-padding:24px;
+width:min(400px,100%);
+padding:18px;
 border:1px solid rgba(109,149,185,0.28);
 background:linear-gradient(180deg, rgba(6,14,24,0.96), rgba(4,10,18,0.98));
 box-shadow:0 18px 40px rgba(0,0,0,0.35);
@@ -222,59 +222,59 @@ border-radius:16px;
 .authCard h1{
 font-family:"Orbitron", monospace;
 letter-spacing:.7px;
-font-size:22px;
-margin:0 0 8px;
+font-size:18px;
+margin:0 0 6px;
 text-shadow:none;
 }
 
 .authCard p{
-margin:0 0 14px;
+margin:0 0 10px;
 color:var(--muted);
 text-transform:none;
-font-size:13px;
+font-size:12px;
 }
 
 .authBadgeRow{
 display:flex;
 gap:8px;
-margin-bottom:10px;
+margin-bottom:8px;
 flex-wrap:wrap;
 }
 
 .authBadge{
-padding:5px 9px;
+padding:4px 8px;
 border:1px solid rgba(109,149,185,0.22);
 background:rgba(11,24,39,0.88);
 color:var(--text);
-font-size:10px;
+font-size:9px;
 letter-spacing:.4px;
 text-transform:uppercase;
 }
 
 .authTrustText{
-margin:-4px 0 14px;
-padding:10px 12px;
+margin:-2px 0 10px;
+padding:8px 10px;
 border:1px solid rgba(109,149,185,0.18);
 background:rgba(10,22,36,0.62);
 color:#d7ebfb;
-font-size:12px;
-line-height:1.45;
+font-size:11px;
+line-height:1.35;
 }
 
 .authTabs{
 display:flex;
 gap:8px;
-margin-bottom:10px;
+margin-bottom:8px;
 }
 
 .authTab{
 flex:1;
-padding:11px 10px;
+padding:9px 10px;
 border:1px solid rgba(109,149,185,0.22);
 background:#0b1928;
 color:var(--text);
 font-family:"Orbitron", monospace;
-font-size:12px;
+font-size:11px;
 cursor:pointer;
 border-radius:10px;
 }
@@ -288,31 +288,31 @@ background:linear-gradient(180deg, #13263c, #0d1e31);
 .authCard input{
 width:100%;
 margin-right:0;
-margin-bottom:10px;
+margin-bottom:8px;
 border-radius:10px;
 }
 
 .oauthRow{
 display:grid;
 grid-template-columns:1fr 1fr;
-gap:10px;
-margin-bottom:10px;
+gap:8px;
+margin-bottom:8px;
 }
 
 .oauthBtn{
 width:100%;
 margin-top:0;
-padding:13px 14px;
+padding:10px 12px;
 border:1px solid rgba(109,149,185,0.22);
 font-family:"Share Tech Mono", monospace;
-font-size:15px;
+font-size:13px;
 cursor:pointer;
 letter-spacing:0;
 display:flex;
-gap:10px;
+gap:8px;
 align-items:center;
 text-align:left;
-border-radius:12px;
+border-radius:10px;
 }
 
 .oauthBtn[disabled]{
@@ -336,30 +336,30 @@ box-shadow:0 0 10px rgba(95,168,255,0.18);
 }
 
 .oauthIcon{
-width:24px;
-height:24px;
+width:20px;
+height:20px;
 display:inline-flex;
 align-items:center;
 justify-content:center;
 }
 
 .oauthIcon svg{
-width:20px;
-height:20px;
+width:18px;
+height:18px;
 display:block;
 }
 
 .oauthLabel{
-font-size:14px;
+font-size:12px;
 line-height:1;
 white-space:nowrap;
 }
 
 .oauthState{
-font-size:10px;
+font-size:9px;
 letter-spacing:.4px;
 text-transform:uppercase;
-padding:3px 6px;
+padding:2px 5px;
 border:1px solid rgba(143,211,255,0.2);
 background:rgba(255,255,255,0.04);
 color:#dff4ff;
@@ -381,9 +381,9 @@ color:#ffd0a6;
 }
 
 .oauthHint{
-font-size:11px;
+font-size:10px;
 color:var(--muted);
-margin:0 0 12px;
+margin:0 0 8px;
 line-height:1.4;
 }
 
@@ -391,9 +391,9 @@ line-height:1.4;
 display:flex;
 align-items:center;
 justify-content:center;
-margin:12px 0 10px;
+margin:10px 0 8px;
 color:var(--muted);
-font-size:11px;
+font-size:10px;
 text-transform:none;
 letter-spacing:.7px;
 }
@@ -413,7 +413,7 @@ padding:0 10px;
 .authCard button{
 width:100%;
 margin-top:4px;
-padding:12px;
+padding:10px 12px;
 }
 
 #authSubmit{
@@ -421,8 +421,8 @@ border:1px solid #5fa8ff;
 background:linear-gradient(180deg,#5fa8ff,#3f89de);
 color:#071321;
 font-family:"Orbitron", monospace;
-font-size:14px;
-border-radius:12px;
+font-size:12px;
+border-radius:10px;
 box-shadow:none;
 }
 
