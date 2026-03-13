@@ -61,6 +61,11 @@ lastError:""
 };
 let guideStep=0;
 let guideActive=false;
+let lastIntelAnalysis={
+indicator:"",
+type:"unknown",
+confidence:0
+};
 
 function cleanOsintCategory(raw){
 let c=String(raw||"General").trim();
@@ -511,7 +516,10 @@ if(id==="history") renderHistory();
 if(id==="dashboard" || id==="threatmeter") renderDashboard();
 if(id==="admin") refreshAdminPanel();
 if(id==="osintdir") renderOsintDirectory();
-if(id==="intel") refreshThreatIntelFeeds(true);
+if(id==="intel"){
+refreshThreatIntelFeeds(true);
+if(lastIntelAnalysis.indicator) renderIntelFeedbackSummary(lastIntelAnalysis.indicator);
+}
 if(window.innerWidth<=900){
 let sidebar=document.getElementById("sidebar");
 if(sidebar) sidebar.classList.add("collapsed");
@@ -594,6 +602,161 @@ for(let d of threatIntelCache.phishingDomains){
 if(h===d || h.endsWith("."+d) || d.endsWith("."+h)) return true;
 }
 return false;
+}
+
+async function analyzeIocReputation(){
+let indicator=(document.getElementById("intelIndicatorInput")?.value||"").trim();
+let out=document.getElementById("intelReputationOutput");
+if(out) out.innerHTML="";
+
+if(!indicator){
+if(out) log(out,"Enter IOC indicator first.","warn");
+return;
+}
+if(!backendReady){
+if(out) log(out,"Backend login required for reputation enrichment.","warn");
+return;
+}
+
+if(out) log(out,"Running multi-source IOC reputation analysis for "+indicator+" ...");
+try{
+let r=await apiRequest("/intel/ioc?indicator="+encodeURIComponent(indicator));
+lastIntelAnalysis={
+indicator:r.indicator||indicator,
+type:r.type||"unknown",
+confidence:Number(r.confidence||0)
+};
+
+let scoreClass=r.confidence>=70?"bad":(r.confidence>=40?"warn":"good");
+if(out){
+log(out,"Indicator: "+(r.indicator||indicator),"good");
+log(out,"Type: "+(r.type||"unknown"));
+log(out,"Confidence: "+r.confidence+"/100 | Malicious Sources: "+r.maliciousSources+"/"+r.totalSources,scoreClass);
+if(Array.isArray(r.sources)){
+for(let s of r.sources){
+let cls=s.hit?"bad":"";
+log(out,"- "+s.name+": "+(s.hit?"HIT":"clear")+" | "+(s.evidence||""),cls);
+}
+}
+if(r.feedback){
+log(out,"Analyst Feedback Adjustment: "+(r.feedback.adjustment>=0?"+":"")+r.feedback.adjustment+" (TP="+r.feedback.true_positive+", FP="+r.feedback.false_positive+", U="+r.feedback.unknown+")");
+}
+}
+
+let risk=calculateRisk({reputation:{confidence:r.confidence,maliciousSources:r.maliciousSources,totalSources:r.totalSources}});
+updateThreat(risk);
+addHistory("IOC-REPUTATION",indicator,r.confidence>=60?"WARN":"OK","confidence="+r.confidence+",sources="+r.maliciousSources+"/"+r.totalSources+",type="+(r.type||"unknown"));
+await renderIntelFeedbackSummary(lastIntelAnalysis.indicator);
+}catch(e){
+if(out) log(out,"IOC reputation analysis failed: "+(e.message||"unknown"),"bad");
+addHistory("IOC-REPUTATION",indicator,"FAIL","api-error");
+}
+}
+
+async function runPassiveDnsCorrelation(){
+let raw=(document.getElementById("passiveDnsInput")?.value||document.getElementById("intelIndicatorInput")?.value||"").trim();
+let out=document.getElementById("passiveDnsOutput");
+if(out) out.innerHTML="";
+if(!raw){
+if(out) log(out,"Enter a domain first.","warn");
+return;
+}
+if(!backendReady){
+if(out) log(out,"Backend login required for passive DNS correlation.","warn");
+return;
+}
+let domain=normalizeHost(raw);
+if(!isLikelyDomain(domain)){
+if(out) log(out,"Enter a valid domain (example.com).","warn");
+return;
+}
+if(out) log(out,"Collecting passive DNS correlation for "+domain+" ...");
+try{
+let r=await apiRequest("/intel/passive-dns?domain="+encodeURIComponent(domain));
+let corr=r.correlation||{};
+if(out){
+log(out,"Domain: "+(r.domain||domain),"good");
+log(out,"A records: "+((r.records?.a||[]).length? r.records.a.join(", "):"none"));
+log(out,"NS records: "+((r.records?.ns||[]).length? r.records.ns.join(", "):"none"));
+log(out,"MX records: "+((r.records?.mx||[]).length? r.records.mx.join(", "):"none"));
+log(out,"Correlation: unique IPs="+(corr.uniqueIps||0)+", ASNs="+(corr.uniqueAsn||0)+", providers="+(corr.uniqueProviders||0)+", cert-subdomains="+(corr.certSubdomainCount||0),"warn");
+if(Array.isArray(r.certificateSubdomains) && r.certificateSubdomains.length){
+log(out,"Sample certificate subdomains: "+r.certificateSubdomains.slice(0,12).join(" | "));
+}
+if(Array.isArray(r.ipIntel) && r.ipIntel.length){
+r.ipIntel.forEach(row=>log(out,"IP Intel: "+row.ip+" | ASN "+(row.asn||"n/a")+" | ISP "+(row.isp||"n/a")+" | "+(row.country||"n/a")));
+}
+}
+
+let risk=calculateRisk({passiveDns:{
+uniqueIps:Number(corr.uniqueIps||0),
+uniqueAsn:Number(corr.uniqueAsn||0),
+certSubdomainCount:Number(corr.certSubdomainCount||0)
+}});
+updateThreat(risk);
+addHistory("PASSIVE-DNS",domain,(corr.uniqueIps||0)>0?"OK":"WARN","ips="+(corr.uniqueIps||0)+",asn="+(corr.uniqueAsn||0)+",providers="+(corr.uniqueProviders||0)+",certsubs="+(corr.certSubdomainCount||0));
+}catch(e){
+if(out) log(out,"Passive DNS correlation failed: "+(e.message||"unknown"),"bad");
+addHistory("PASSIVE-DNS",domain,"FAIL","api-error");
+}
+}
+
+async function renderIntelFeedbackSummary(indicator){
+let summaryEl=document.getElementById("intelFeedbackSummary");
+if(!summaryEl) return;
+if(!backendReady){
+summaryEl.innerText="Backend login required for analyst feedback.";
+return;
+}
+try{
+let r=await apiRequest("/intel/feedback-summary?indicator="+encodeURIComponent(indicator||""));
+let c=r.counts||{};
+let precision=(r.precision===null || r.precision===undefined)?"n/a":(r.precision+"%");
+summaryEl.innerText="Feedback summary"+(r.indicator?" for "+r.indicator:"")+": TP="+(c.true_positive||0)+", FP="+(c.false_positive||0)+", Unknown="+(c.unknown||0)+", Precision="+precision;
+}catch(e){
+summaryEl.innerText="Could not load feedback summary.";
+}
+}
+
+async function submitIntelFeedback(verdict){
+let out=document.getElementById("intelFeedbackOutput");
+if(out) out.innerHTML="";
+if(!backendReady){
+if(out) log(out,"Backend login required for analyst feedback.","warn");
+return;
+}
+let indicator=lastIntelAnalysis.indicator || (document.getElementById("intelIndicatorInput")?.value||"").trim();
+if(!indicator){
+if(out) log(out,"Analyze an IOC first or enter indicator.","warn");
+return;
+}
+let notes=(document.getElementById("intelFeedbackNotes")?.value||"").trim();
+try{
+await apiRequest("/intel/feedback",{
+method:"POST",
+body:{
+indicator,
+indicator_type:lastIntelAnalysis.type||detectThreatType(indicator),
+verdict,
+notes
+}
+});
+if(out) log(out,"Feedback submitted for "+indicator+" as "+verdict+".","good");
+await renderIntelFeedbackSummary(indicator);
+addHistory("INTEL-FEEDBACK",indicator,"OK","verdict="+verdict);
+}catch(e){
+if(out) log(out,"Feedback submit failed: "+(e.message||"unknown"),"bad");
+}
+}
+
+function detectThreatType(indicator){
+let value=String(indicator||"").trim();
+if(isIPv4(value)) return "ip";
+if(/^https?:\/\//i.test(value)) return "url";
+let host=normalizeHost(value);
+if(isLikelyDomain(host)) return "domain";
+if(/^[a-f0-9]{32}$|^[a-f0-9]{40}$|^[a-f0-9]{64}$/i.test(value)) return "hash";
+return "unknown";
 }
 
 async function checkEmailExposureCount(email){
@@ -1228,13 +1391,61 @@ log(out,"Contacting Shodan...");
 try{
 let ip=await resolveToIP(input);
 let d=await fetchJsonWithFallback("https://internetdb.shodan.io/"+encodeURIComponent(ip));
+let host=normalizeHost(input);
 
 if(Array.isArray(d.ports)){
 log(out,"Open Ports: "+(d.ports.length?d.ports.join(", "):"none"));
 if(Array.isArray(d.vulns) && d.vulns.length) log(out,"CVEs: "+d.vulns.join(", "),"warn");
-let score=calculateRisk(d);
+
+let reputation=null;
+let passiveDns=null;
+let feedback=null;
+
+if(backendReady){
+let tasks=[
+apiRequest("/intel/ioc?indicator="+encodeURIComponent(ip)).catch(()=>null),
+isLikelyDomain(host)?apiRequest("/intel/passive-dns?domain="+encodeURIComponent(host)).catch(()=>null):Promise.resolve(null),
+apiRequest("/intel/feedback-summary?indicator="+encodeURIComponent(ip)).catch(()=>null)
+];
+let [repRes,pdnsRes,fbRes]=await Promise.all(tasks);
+reputation=repRes;
+passiveDns=pdnsRes;
+feedback=fbRes;
+
+if(reputation){
+log(out,"IOC Confidence: "+reputation.confidence+"/100 from "+reputation.maliciousSources+"/"+reputation.totalSources+" sources",reputation.confidence>=60?"warn":"good");
+}
+if(passiveDns && passiveDns.correlation){
+let c=passiveDns.correlation;
+log(out,"Passive DNS: IPs="+(c.uniqueIps||0)+", ASNs="+(c.uniqueAsn||0)+", providers="+(c.uniqueProviders||0),"warn");
+}
+if(feedback && feedback.counts){
+let c=feedback.counts;
+log(out,"Analyst Feedback: TP="+(c.true_positive||0)+", FP="+(c.false_positive||0)+", Unknown="+(c.unknown||0));
+}
+}
+
+let score=calculateRisk({
+ports:d.ports,
+vulns:d.vulns,
+reputation:reputation?{
+confidence:Number(reputation.confidence||0),
+maliciousSources:Number(reputation.maliciousSources||0),
+totalSources:Number(reputation.totalSources||0)
+}:undefined,
+passiveDns:passiveDns?.correlation?{
+uniqueIps:Number(passiveDns.correlation.uniqueIps||0),
+uniqueAsn:Number(passiveDns.correlation.uniqueAsn||0),
+certSubdomainCount:Number(passiveDns.correlation.certSubdomainCount||0)
+}:undefined,
+analystFeedback:feedback?.counts?{
+true_positive:Number(feedback.counts.true_positive||0),
+false_positive:Number(feedback.counts.false_positive||0),
+unknown:Number(feedback.counts.unknown||0)
+}:undefined
+});
 updateThreat(score);
-addHistory("PORTS",input,"OK","ports="+(d.ports?.length||0)+", cves="+(d.vulns?.length||0));
+addHistory("PORTS",input,"OK","ports="+(d.ports?.length||0)+",cves="+(d.vulns?.length||0)+",risk="+score);
 }else{
 log(out,"No port data found.","warn");
 addHistory("PORTS",input,"WARN","no structured data");

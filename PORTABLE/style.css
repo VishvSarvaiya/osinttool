@@ -739,6 +739,19 @@ background:linear-gradient(135deg,#ff686f,#d24b57);
 border-color:#ff6871;
 }
 
+.intelGrid{
+display:grid;
+grid-template-columns:minmax(240px,1fr) auto;
+gap:10px;
+align-items:center;
+margin:10px 0;
+}
+
+#intelFeedbackSummary{
+margin:8px 0 10px;
+display:block;
+}
+
 .dorkResultBox{
 margin-top:16px;
 padding:16px;
@@ -1092,6 +1105,9 @@ padding:10px 10px;
 display:grid;
 grid-template-columns:1fr 1fr;
 gap:8px;
+}
+.intelGrid{
+grid-template-columns:1fr;
 }
 .dorkActions button{
 width:100%;

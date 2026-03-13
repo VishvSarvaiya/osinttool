@@ -381,6 +381,29 @@
 
     <div id="intel" class="module blueOnly">
       <h3>Live Threat Intelligence Feed</h3>
+      <div class="intelGrid">
+        <input id="intelIndicatorInput" placeholder="IOC indicator (IP, domain, URL, hash) *">
+        <button onclick="analyzeIocReputation()">ANALYZE IOC</button>
+      </div>
+      <div id="intelReputationOutput" class="terminal"></div>
+
+      <h3>Passive DNS Correlation</h3>
+      <div class="intelGrid">
+        <input id="passiveDnsInput" placeholder="Domain for passive DNS (example.com) *">
+        <button onclick="runPassiveDnsCorrelation()">CORRELATE DNS</button>
+      </div>
+      <div id="passiveDnsOutput" class="terminal"></div>
+
+      <h3>Analyst Feedback Loop</h3>
+      <textarea id="intelFeedbackNotes" placeholder="Optional analyst notes (why true/false positive)"></textarea>
+      <div class="dorkActions">
+        <button onclick="submitIntelFeedback('true_positive')">MARK TRUE POSITIVE</button>
+        <button onclick="submitIntelFeedback('false_positive')">MARK FALSE POSITIVE</button>
+        <button onclick="submitIntelFeedback('unknown')">MARK UNKNOWN</button>
+      </div>
+      <div id="intelFeedbackSummary" class="clock">No feedback submitted yet.</div>
+      <div id="intelFeedbackOutput" class="terminal"></div>
+
       <div class="dorkActions">
         <button onclick="refreshThreatIntelFeeds()">REFRESH FEEDS</button>
       </div>

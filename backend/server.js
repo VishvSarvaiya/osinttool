@@ -22,6 +22,179 @@ const CORS_ORIGINS = (process.env.CORS_ORIGINS || "http://localhost:3000,http://
   .map((s) => s.trim())
   .filter(Boolean);
 const frontendDir = path.join(__dirname, "..", "PORTABLE");
+const INTEL_HTTP_TIMEOUT_MS = Math.max(2000, Number(process.env.INTEL_HTTP_TIMEOUT_MS || 7000) || 7000);
+const INTEL_FEED_TTL_MS = Math.max(60_000, Number(process.env.INTEL_FEED_TTL_MS || 10 * 60 * 1000) || (10 * 60 * 1000));
+const intelFeedCache = {
+  loadedAt: 0,
+  maliciousIps: new Set(),
+  botnetIps: new Set(),
+  phishingDomains: new Set(),
+  sourceStats: { maliciousIps: 0, botnetIps: 0, phishingDomains: 0 }
+};
+
+function clampNumber(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function parseFeedLines(text) {
+  return String(text || "")
+    .split(/\r?\n/)
+    .map((x) => x.trim())
+    .filter((x) => x && !x.startsWith("#") && !x.startsWith(";") && !x.startsWith("//"));
+}
+
+function isIPv4(input) {
+  const v = String(input || "").trim();
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(v)) return false;
+  return v.split(".").every((x) => Number(x) >= 0 && Number(x) <= 255);
+}
+
+function isLikelyDomain(input) {
+  const v = String(input || "").trim().toLowerCase();
+  return /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/.test(v);
+}
+
+function normalizeHost(input) {
+  const raw = String(input || "").trim();
+  if (!raw) return "";
+  try {
+    return new URL(raw.startsWith("http") ? raw : `http://${raw}`).hostname.toLowerCase();
+  } catch {
+    return raw.replace(/^https?:\/\//i, "").split("/")[0].toLowerCase();
+  }
+}
+
+function detectIndicatorType(indicator) {
+  const value = String(indicator || "").trim();
+  if (!value) return "unknown";
+  if (isIPv4(value)) return "ip";
+  if (/^https?:\/\//i.test(value)) return "url";
+  if (/^[a-f0-9]{32}$|^[a-f0-9]{40}$|^[a-f0-9]{64}$/i.test(value)) return "hash";
+  const host = normalizeHost(value);
+  if (isLikelyDomain(host)) return "domain";
+  return "unknown";
+}
+
+async function fetchTextWithTimeout(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), INTEL_HTTP_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, { signal: controller.signal, headers: { "User-Agent": "osint-redteam-backend/1.0" } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchJsonWithTimeout(url, init = undefined) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), INTEL_HTTP_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      ...(init || {}),
+      signal: controller.signal,
+      headers: { "User-Agent": "osint-redteam-backend/1.0", ...(init?.headers || {}) }
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function loadThreatFeeds() {
+  if (Date.now() - intelFeedCache.loadedAt < INTEL_FEED_TTL_MS && intelFeedCache.maliciousIps.size > 0) {
+    return intelFeedCache;
+  }
+
+  let maliciousIps = new Set();
+  let botnetIps = new Set();
+  let phishingDomains = new Set();
+
+  const [ipsumText, botnetText, openphishText] = await Promise.all([
+    fetchTextWithTimeout("https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt").catch(() => ""),
+    fetchTextWithTimeout("https://feodotracker.abuse.ch/downloads/ipblocklist_recommended.txt").catch(() => ""),
+    fetchTextWithTimeout("https://openphish.com/feed.txt").catch(() => "")
+  ]);
+
+  parseFeedLines(ipsumText).forEach((line) => {
+    const ip = line.split(/\s+/)[0];
+    if (isIPv4(ip)) maliciousIps.add(ip);
+  });
+
+  parseFeedLines(botnetText).forEach((ip) => {
+    if (isIPv4(ip)) botnetIps.add(ip);
+  });
+
+  parseFeedLines(openphishText).forEach((rawUrl) => {
+    const h = normalizeHost(rawUrl);
+    if (isLikelyDomain(h)) phishingDomains.add(h);
+  });
+
+  intelFeedCache.loadedAt = Date.now();
+  intelFeedCache.maliciousIps = maliciousIps;
+  intelFeedCache.botnetIps = botnetIps;
+  intelFeedCache.phishingDomains = phishingDomains;
+  intelFeedCache.sourceStats = {
+    maliciousIps: maliciousIps.size,
+    botnetIps: botnetIps.size,
+    phishingDomains: phishingDomains.size
+  };
+
+  return intelFeedCache;
+}
+
+async function lookupThreatFox(indicator) {
+  const payload = { query: "search_ioc", search_term: indicator };
+  const data = await fetchJsonWithTimeout("https://threatfox-api.abuse.ch/api/v1/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+
+  const rows = Array.isArray(data?.data) ? data.data : [];
+  if (!rows.length) return { hit: false, evidence: "no entries" };
+  const top = rows[0];
+  return {
+    hit: true,
+    evidence: `${rows.length} entries (first malware=${top?.malware || "unknown"})`
+  };
+}
+
+async function lookupUrlhaus(indicator, type) {
+  if (type !== "ip" && type !== "domain" && type !== "url") {
+    return { hit: false, evidence: "not supported for this type" };
+  }
+
+  if (type === "url") {
+    const body = new URLSearchParams();
+    body.set("url", indicator);
+    const data = await fetchJsonWithTimeout("https://urlhaus-api.abuse.ch/v1/url/", {
+      method: "POST",
+      body
+    });
+    if (String(data?.query_status || "").toLowerCase() !== "ok") {
+      return { hit: false, evidence: `status=${data?.query_status || "none"}` };
+    }
+    return {
+      hit: true,
+      evidence: `status=${data?.url_status || "unknown"}, threat=${data?.threat || "unknown"}`
+    };
+  }
+
+  const body = new URLSearchParams();
+  body.set("host", indicator);
+  const data = await fetchJsonWithTimeout("https://urlhaus-api.abuse.ch/v1/host/", {
+    method: "POST",
+    body
+  });
+  const hasPayloads = Array.isArray(data?.urls) && data.urls.length > 0;
+  return {
+    hit: hasPayloads,
+    evidence: hasPayloads ? `${data.urls.length} malicious URLs mapped` : `status=${data?.query_status || "none"}`
+  };
+}
 
 function isLocalDevOrigin(origin) {
   if (origin === "null") return true;
@@ -114,6 +287,21 @@ async function initDb() {
       detail TEXT
     );
   `);
+
+  await q(`
+    CREATE TABLE IF NOT EXISTS intel_feedback (
+      id BIGSERIAL PRIMARY KEY,
+      user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      indicator TEXT NOT NULL,
+      indicator_type TEXT NOT NULL,
+      verdict TEXT NOT NULL,
+      notes TEXT,
+      created_at TIMESTAMPTZ NOT NULL
+    );
+  `);
+
+  await q("CREATE INDEX IF NOT EXISTS idx_intel_feedback_indicator ON intel_feedback(indicator)");
+  await q("CREATE INDEX IF NOT EXISTS idx_intel_feedback_user ON intel_feedback(user_id)");
 
   const now = new Date().toISOString();
   const existing = await one("SELECT id FROM users WHERE username=$1", [ADMIN_USER]);
@@ -312,6 +500,221 @@ app.post("/api/history", authRequired, asyncWrap(async (req, res) => {
 app.delete("/api/history", authRequired, asyncWrap(async (req, res) => {
   await q("DELETE FROM scan_history WHERE user_id=$1", [req.user.id]);
   res.json({ ok: true });
+}));
+
+app.get("/api/intel/ioc", authRequired, asyncWrap(async (req, res) => {
+  const indicator = String(req.query.indicator || "").trim();
+  if (!indicator || indicator.length > 2048) {
+    return res.status(400).json({ error: "invalid indicator" });
+  }
+
+  const type = detectIndicatorType(indicator);
+  const normalized = type === "domain" ? normalizeHost(indicator) : indicator;
+  const feeds = await loadThreatFeeds();
+  const sources = [];
+
+  if (type === "ip") {
+    sources.push({
+      name: "ipsum-malicious-ip",
+      weight: 30,
+      hit: feeds.maliciousIps.has(normalized),
+      evidence: feeds.maliciousIps.has(normalized) ? "listed in IPSUM level 3" : "not listed"
+    });
+    sources.push({
+      name: "feodo-botnet-ip",
+      weight: 30,
+      hit: feeds.botnetIps.has(normalized),
+      evidence: feeds.botnetIps.has(normalized) ? "listed in Feodo botnet tracker" : "not listed"
+    });
+  }
+
+  if (type === "domain") {
+    const hit = feeds.phishingDomains.has(normalized);
+    sources.push({
+      name: "openphish-domain",
+      weight: 28,
+      hit,
+      evidence: hit ? "domain seen in OpenPhish feed" : "not listed"
+    });
+  }
+
+  const [threatFox, urlhaus] = await Promise.all([
+    lookupThreatFox(normalized).catch((e) => ({ hit: false, evidence: `lookup failed: ${e.message}` })),
+    lookupUrlhaus(normalized, type).catch((e) => ({ hit: false, evidence: `lookup failed: ${e.message}` }))
+  ]);
+
+  sources.push({ name: "threatfox", weight: 25, hit: !!threatFox.hit, evidence: threatFox.evidence || "n/a" });
+  sources.push({ name: "urlhaus", weight: 25, hit: !!urlhaus.hit, evidence: urlhaus.evidence || "n/a" });
+
+  const totalWeight = sources.reduce((sum, s) => sum + s.weight, 0) || 1;
+  const hitWeight = sources.filter((s) => s.hit).reduce((sum, s) => sum + s.weight, 0);
+
+  const feedbackRow = await one(
+    `SELECT
+      COUNT(*) FILTER (WHERE verdict='true_positive')::int AS tp,
+      COUNT(*) FILTER (WHERE verdict='false_positive')::int AS fp,
+      COUNT(*) FILTER (WHERE verdict='unknown')::int AS unk
+     FROM intel_feedback
+     WHERE indicator=$1`,
+    [normalized.toLowerCase()]
+  );
+
+  const tp = Number(feedbackRow?.tp || 0);
+  const fp = Number(feedbackRow?.fp || 0);
+  const unk = Number(feedbackRow?.unk || 0);
+  let adjustment = 0;
+  if (tp + fp >= 3 && tp > fp) adjustment = Math.min(15, (tp - fp) * 3);
+  if (tp + fp >= 3 && fp > tp) adjustment = -Math.min(20, (fp - tp) * 4);
+  if (unk >= 5) adjustment = Math.max(adjustment - 5, -25);
+
+  const confidence = clampNumber(Math.round((hitWeight / totalWeight) * 100) + adjustment, 0, 100);
+  const maliciousSources = sources.filter((s) => s.hit).length;
+
+  res.json({
+    ok: true,
+    indicator: normalized,
+    type,
+    confidence,
+    maliciousSources,
+    totalSources: sources.length,
+    feedback: { true_positive: tp, false_positive: fp, unknown: unk, adjustment },
+    feedStats: feeds.sourceStats,
+    sources
+  });
+}));
+
+app.get("/api/intel/passive-dns", authRequired, asyncWrap(async (req, res) => {
+  const raw = String(req.query.domain || "").trim();
+  const domain = normalizeHost(raw);
+  if (!domain || !isLikelyDomain(domain)) {
+    return res.status(400).json({ error: "invalid domain" });
+  }
+
+  const [aResp, aaaaResp, nsResp, mxResp, txtResp, certResp] = await Promise.all([
+    fetchJsonWithTimeout(`https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=A`).catch(() => ({})),
+    fetchJsonWithTimeout(`https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=AAAA`).catch(() => ({})),
+    fetchJsonWithTimeout(`https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=NS`).catch(() => ({})),
+    fetchJsonWithTimeout(`https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=MX`).catch(() => ({})),
+    fetchJsonWithTimeout(`https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=TXT`).catch(() => ({})),
+    fetchJsonWithTimeout(`https://crt.sh/?q=%25.${encodeURIComponent(domain)}&output=json`).catch(() => [])
+  ]);
+
+  const aRecords = Array.isArray(aResp?.Answer) ? aResp.Answer.map((x) => String(x.data || "").trim()).filter(isIPv4) : [];
+  const aaaaRecords = Array.isArray(aaaaResp?.Answer) ? aaaaResp.Answer.map((x) => String(x.data || "").trim()).filter(Boolean) : [];
+  const nsRecords = Array.isArray(nsResp?.Answer) ? nsResp.Answer.map((x) => String(x.data || "").trim().replace(/\.$/, "")).filter(Boolean) : [];
+  const mxRecords = Array.isArray(mxResp?.Answer) ? mxResp.Answer.map((x) => String(x.data || "").trim()).filter(Boolean) : [];
+  const txtRecords = Array.isArray(txtResp?.Answer) ? txtResp.Answer.map((x) => String(x.data || "").trim()).filter(Boolean) : [];
+
+  const certNames = new Set();
+  const certRows = Array.isArray(certResp) ? certResp.slice(0, 250) : [];
+  certRows.forEach((row) => {
+    const value = String(row?.name_value || "");
+    value.split(/\n+/).forEach((entry) => {
+      const cleaned = entry.replace(/^\*\./, "").trim().toLowerCase();
+      if (cleaned && cleaned.endsWith(domain)) certNames.add(cleaned);
+    });
+  });
+
+  const ipIntel = [];
+  for (const ip of [...new Set(aRecords)].slice(0, 6)) {
+    const info = await fetchJsonWithTimeout(`https://ipwho.is/${encodeURIComponent(ip)}`).catch(() => ({}));
+    if (info?.success === false) continue;
+    ipIntel.push({
+      ip,
+      asn: String(info?.connection?.asn || ""),
+      isp: String(info?.connection?.isp || ""),
+      country: String(info?.country || "")
+    });
+  }
+
+  const uniqueAsn = [...new Set(ipIntel.map((x) => x.asn).filter(Boolean))];
+  const uniqueIsps = [...new Set(ipIntel.map((x) => x.isp).filter(Boolean))];
+
+  res.json({
+    ok: true,
+    domain,
+    records: {
+      a: [...new Set(aRecords)],
+      aaaa: [...new Set(aaaaRecords)],
+      ns: [...new Set(nsRecords)],
+      mx: [...new Set(mxRecords)],
+      txt: [...new Set(txtRecords)]
+    },
+    certificateSubdomains: [...certNames].slice(0, 200),
+    ipIntel,
+    correlation: {
+      uniqueIps: [...new Set(aRecords)].length,
+      uniqueAsn: uniqueAsn.length,
+      uniqueProviders: uniqueIsps.length,
+      certSubdomainCount: certNames.size
+    }
+  });
+}));
+
+app.post("/api/intel/feedback", authRequired, asyncWrap(async (req, res) => {
+  const indicatorRaw = String(req.body.indicator || "").trim();
+  const indicator = indicatorRaw.toLowerCase();
+  const indicatorType = String(req.body.indicator_type || detectIndicatorType(indicator)).toLowerCase();
+  const verdict = String(req.body.verdict || "").trim().toLowerCase();
+  const notes = String(req.body.notes || "").trim().slice(0, 800);
+
+  if (!indicator || indicator.length > 2048) return res.status(400).json({ error: "invalid indicator" });
+  if (!["true_positive", "false_positive", "unknown"].includes(verdict)) {
+    return res.status(400).json({ error: "invalid verdict" });
+  }
+
+  await q(
+    `INSERT INTO intel_feedback(user_id,indicator,indicator_type,verdict,notes,created_at)
+     VALUES($1,$2,$3,$4,$5,$6)`,
+    [req.user.id, indicator, indicatorType, verdict, notes, new Date().toISOString()]
+  );
+
+  res.json({ ok: true });
+}));
+
+app.get("/api/intel/feedback-summary", authRequired, asyncWrap(async (req, res) => {
+  const indicator = String(req.query.indicator || "").trim().toLowerCase();
+  const params = [];
+  const where = [];
+  if (indicator) {
+    params.push(indicator);
+    where.push(`indicator=$${params.length}`);
+  }
+  const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+
+  const summary = await one(
+    `SELECT
+      COUNT(*) FILTER (WHERE verdict='true_positive')::int AS tp,
+      COUNT(*) FILTER (WHERE verdict='false_positive')::int AS fp,
+      COUNT(*) FILTER (WHERE verdict='unknown')::int AS unk,
+      COUNT(*)::int AS total
+     FROM intel_feedback
+     ${whereSql}`,
+    params
+  );
+
+  const recentRows = (await q(
+    `SELECT indicator, verdict, created_at, user_id
+     FROM intel_feedback
+     ${whereSql}
+     ORDER BY id DESC
+     LIMIT 10`,
+    params
+  )).rows;
+
+  const tp = Number(summary?.tp || 0);
+  const fp = Number(summary?.fp || 0);
+  const unk = Number(summary?.unk || 0);
+  const total = Number(summary?.total || 0);
+  const precision = tp + fp > 0 ? Math.round((tp / (tp + fp)) * 100) : null;
+
+  res.json({
+    ok: true,
+    indicator: indicator || null,
+    counts: { true_positive: tp, false_positive: fp, unknown: unk, total },
+    precision,
+    recent: recentRows
+  });
 }));
 
 app.get("/api/admin/users", authRequired, adminRequired, asyncWrap(async (_req, res) => {
