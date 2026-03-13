@@ -905,10 +905,24 @@ app.get("/api/admin/db-view", asyncWrap(async (req, res) => {
       </div>
     </div>
 
+    <script id="usersData" type="application/json">${usersJson}</script>
+    <script id="loginEventsData" type="application/json">${loginEventsJson}</script>
+    <script id="actionEventsData" type="application/json">${actionEventsJson}</script>
+
     <script>
-      const users = ${usersJson};
-      const loginEvents = ${loginEventsJson};
-      const actionEvents = ${actionEventsJson};
+      function readJsonScript(id){
+        const el = document.getElementById(id);
+        if(!el) return [];
+        try {
+          return JSON.parse(el.textContent || "[]");
+        } catch {
+          return [];
+        }
+      }
+
+      const users = readJsonScript("usersData");
+      const loginEvents = readJsonScript("loginEventsData");
+      const actionEvents = readJsonScript("actionEventsData");
       let selectedUser = users.length ? users[0].username : null;
 
       function esc(v){
@@ -930,6 +944,10 @@ app.get("/api/admin/db-view", asyncWrap(async (req, res) => {
       function renderUsers(){
         const tbody = document.getElementById("usersTbody");
         if(!tbody) return;
+        if(!users.length){
+          tbody.innerHTML = "<tr><td colspan=\"3\" class=\"warn\">No users found in database view</td></tr>";
+          return;
+        }
         tbody.innerHTML = users.map((u)=>{
           const active = u.username === selectedUser ? "active" : "";
           const role = u.role === "admin" ? "<span class=\"pill\">ADMIN</span>" : "<span class=\"pill\">USER</span>";
@@ -959,9 +977,9 @@ app.get("/api/admin/db-view", asyncWrap(async (req, res) => {
 
         if(!user){
           title.textContent = "User Activity";
-          meta.textContent = "No user selected.";
-          loginsTbody.innerHTML = "";
-          actionsTbody.innerHTML = "";
+          meta.textContent = users.length ? "Select a user to inspect activity." : "No user selected.";
+          loginsTbody.innerHTML = "<tr><td colspan=\"3\" class=\"warn\">No login records</td></tr>";
+          actionsTbody.innerHTML = "<tr><td colspan=\"5\" class=\"warn\">No actions available</td></tr>";
           return;
         }
 

@@ -1,323 +1,116 @@
 # OSINT-REDTEAM Security Operations Console
 
-Unified Blue Team + Red Team (safe simulation) web console with:
-- Multi-user auth
-- Admin controls
-- Local mode (no backend required)
-- Backend mode (SQLite DB + login logs + server-side history)
+Unified Blue Team and Red Team (safe simulation) web platform with a frontend console and secure backend APIs.
 
-## 1. Project Structure
-- `PORTABLE/` frontend app (`index.html`, `app.js`, `style.css`, `animations.js`)
-- `backend/` Node.js API + SQLite database
+## Overview
+- Multi-user authentication and role-based admin access
+- Security-focused scan and intelligence modules
+- PostgreSQL-backed persistence for users, login logs, and history
+- Admin DB view with per-user last login and session activity timeline
+- Deploy-ready configuration for Render
 
-## 2. Features Overview
+## Project Structure
+- PORTABLE: frontend application (HTML, CSS, JS)
+- backend: Node.js/Express backend APIs and PostgreSQL integration
+- render.yaml: Render deployment config
+- START-OSINT.bat, START-OSINT-HIDDEN.vbs: local startup helpers
 
-### Blue Team Tools
-- Home
-- Dashboard / Threat Meter
-- IP Intel
-- Port Scan
-- Nmap Scan (API/fallback intel)
-- OSINT Directory (full imported index)
-- Domain Lookup
-- DNS Lookup (auto A/AAAA/MX/NS/TXT/CNAME)
-- SSL Analyzer
-- Breach Checker
-- Attack Surface Monitor (Graph)
-- AI Threat Analysis
-- Live Threat Intel Feed
-- Dark Web Monitor (defensive)
-- Multi-Target Recon Dashboard
-- Automated Recon AI
-- Professional Report Generator (HTML/PDF)
-- Log Analyzer
-- Live Threat Map
-- Scan History
+## Technology Stack
+- Frontend: HTML5, CSS3, vanilla JavaScript
+- Backend: Node.js + Express
+- Database: PostgreSQL (pg driver)
+- Auth/Security: JWT, bcrypt, helmet, cors, express-rate-limit
+- Deployment: GitHub + Render
 
-### Red Team Tools (Defensive/Simulation)
-- Home
-- WiFi Audit
-- Packet Analyzer
-- Threat Simulator
-- Website Leak Check
-- Recon Graph Engine
-- Username Hunter
-- Metadata Extractor
-- Tech Stack Detector
-- Red Toolkit (quick links)
-- History
+## Key Features
 
-### Tool Counts (Current Build)
-- Blue Team menu tools: `21`
-- Red Team menu tools: `10`
-- Core tools total (Blue + Red): `31`
-- OSINT Directory entries: `1361`
+### Blue Team Modules
+- Dashboard and threat meter
+- IP/domain/DNS/SSL intelligence
+- Port and Nmap intelligence workflows
+- Threat feed and IOC enrichment workflows
+- Passive DNS correlation and risk insights
+- Breach checks, dark web monitor, log analyzer
+- AI threat analysis, report generation, live threat map
 
-### Admin Features
-- Admin Panel (admin-only)
-- User list
-- Reset password
-- Enable/disable user
-- Delete user
-- DB stats
-- DB view (backend or local-mode view)
+### Red Team Modules (Safe Simulation)
+- WiFi audit helpers
+- Packet analyzer
+- Threat simulation notes
+- Website leak checks and recon graphing
+- Username, metadata, and stack reconnaissance helpers
 
-## 3. Login / Accounts
+### Admin Capabilities
+- User management (reset password, disable/enable, delete)
+- DB stats and global history view
+- User-centric DB browser:
+  - list of users with last login
+  - click a user to see actions since their last login
+  - recent login attempts per user
 
-- Default admin username: `vishv`
-- Default admin password: `Vishv@2709`
-- Only `vishv` is admin. All other accounts are user role.
-- Login supports username or email.
-- Register requires username + email + password + confirm password.
+## Backend Data Model
+- users: account profile, role, disabled state
+- login_logs: login timestamp, IP, user-agent, success/fail result
+- user_settings: team mode and user preferences
+- scan_history: tool activity records with created_at timestamps
+- intel_feedback: analyst feedback (true positive, false positive, unknown)
 
-## 4. Running the Frontend
+## Local Development
 
-Recommended (auto backend + auto browser open):
-- Double click `START-OSINT-HIDDEN.vbs` (no terminal window)
-- Or double click `START-OSINT.bat` (backend window minimized)
-
-Tip:
-- Use a local static server (Live Server / http-server) for best browser behavior.
-
-Direct URL when backend is running:
-- `http://localhost:8787/index.html`
-
-## 5. Backend Mode (PostgreSQL Database)
-
-When backend is running, frontend auto-switches to API mode for auth/history/admin DB operations.
-
-### Start backend
+### Start Backend
 ```powershell
 cd backend
-& "C:\Program Files\nodejs\npm.cmd" install
-& "C:\Program Files\nodejs\npm.cmd" start
+npm install
+npm start
 ```
+
+Default local URL:
+- http://localhost:8787/index.html
 
 Health check:
-- `http://localhost:8787/api/health`
+- http://localhost:8787/api/health
 
-Database:
-- PostgreSQL via `DATABASE_URL`
+## Required Environment Variables
+- DATABASE_URL
+- JWT_SECRET
+- ADMIN_PASS
+- CORS_ORIGINS
 
-## 5.1 Deploy Online (GitHub + Render)
+Optional:
+- BCRYPT_ROUNDS
+- INTEL_HTTP_TIMEOUT_MS
+- INTEL_FEED_TTL_MS
 
-This repo now includes:
-- `render.yaml` (Render service config)
-- `backend/.env.example` (required environment keys)
-
-Steps:
-1. Push this project to GitHub.
-2. In Render, create a new Web Service from the repo.
-3. Render detects `render.yaml` automatically.
-4. Set environment values in Render:
-   - `ADMIN_PASS` (required)
-   - `CORS_ORIGINS` (your deployed frontend URL, e.g. `https://your-app.onrender.com`)
-5. Deploy and open:
-   - `https://your-app.onrender.com/index.html`
-
-Important:
-- Use managed Postgres for reliable persistence (Render Postgres / Neon / Supabase).
-- Without Postgres, account/history data is not guaranteed to persist on free web instances.
-
-### Environment variables (recommended)
+Example:
 ```powershell
-$env:JWT_SECRET="use-a-long-random-secret"
-$env:ADMIN_PASS="change-admin-pass"
-$env:CORS_ORIGINS="http://localhost:5500,http://127.0.0.1:5500"
 $env:DATABASE_URL="postgres://user:password@host:5432/dbname"
-& "C:\Program Files\nodejs\npm.cmd" start
+$env:JWT_SECRET="use-a-long-random-secret"
+$env:ADMIN_PASS="change-admin-password"
+$env:CORS_ORIGINS="http://localhost:5500,http://127.0.0.1:5500"
+npm start
 ```
 
-## 6. Local Mode (No Backend)
+## Deploy to Render
+1. Push repository to GitHub.
+2. Create or connect Render web service.
+3. Render reads render.yaml from repository root.
+4. Set production environment variables in Render dashboard.
+5. Deploy latest main branch commit (auto or manual deploy).
 
-If backend is not available:
-- App still works
-- Users/history stored in browser `localStorage`
-- Admin DB buttons show local storage view/stats
+Live URL example:
+- https://osint-redteam.onrender.com/
 
-## 7. Tool Usage Guide
+## Security Highlights
+- Password hashing with bcrypt
+- JWT-based auth middleware
+- Restricted CORS policy and Helmet headers
+- Auth and admin route rate limits
+- Admin DB view protected by short-lived one-time ticket
+- Sensitive config managed via environment variables
 
-## 7.0 First-Time In-App Guide
-
-When a user logs in for the first time, the app shows an onboarding guide overlay:
-- Step-by-step flow for Blue Team or Red Team
-- Tool usage direction (what to run first)
-- Reporting/export guidance
-
-Manual open:
-- Click `GUIDE` button in top bar.
-
-Guide state:
-- Saved in browser local storage (`osint_first_time_guide_seen_v1`).
-
-## 7.1 Blue Team
-
-### IP Intel
-Input: IP or URL  
-Output: IP, country, city, ISP
-
-### Port Scan
-Input: IP or URL  
-Output: open ports + CVEs (when available)
-
-### Nmap Scan
-Input: IP/domain, optional API key  
-Behavior:
-- uses HackerTarget if key exists
-- otherwise uses passive fallback providers
-
-### Domain Lookup
-Input: domain/URL  
-Output: A record resolution
-
-### DNS Lookup
-Input: domain/URL  
-Output: auto fetch A, AAAA, MX, NS, TXT, CNAME
-
-### SSL Analyzer
-Input: domain/URL  
-Output: endpoint/grade status (from API source when reachable)
-
-### Breach Checker
-Input: email  
-Output: possible public breach exposure result
-
-### Attack Surface Monitor
-Input: domain/URL  
-Output: graph + summary based on subdomains/ports/cves signals
-
-### AI Threat Analysis
-Input: domain/URL  
-Output:
-- subdomains found
-- suspicious subdomain detection
-- phishing similarity hits
-- open ports + exposed services
-- AI risk score (LOW/MEDIUM/HIGH/CRITICAL)
-
-### Live Threat Intel Feed
-Sources (best-effort, depending on CORS/network):
-- malicious IP database
-- botnet IP list
-- phishing domain feed
-
-Also integrated into IP Intel:
-- flags warning if scanned IP appears in feed data.
-
-### Dark Web Monitor (Defensive)
-Input: email/domain/keyword  
-Output:
-- public leak signal checks (where available)
-- phishing mention indicators
-- investigation links for analyst workflow
-
-### Multi-Target Recon Dashboard
-Input: multiple targets (one per line)  
-Output:
-- per-target IP, subdomains, open ports, risk score
-- dashboard graph of risk by target
-
-### Automated Recon AI
-Input: target domain/IP  
-Pipeline:
-- subdomain discovery
-- port/service intel
-- threat-feed matching
-- breach signal checks
-- AI risk scoring
-- auto-create report-ready data
-
-### Professional Report Generator
-Input: target domain/IP  
-Output:
-- professional assessment report (HTML)
-- export as HTML download
-- export as PDF via print dialog (Save as PDF)
-- includes target summary, discovered assets, findings, risk score
-
-### Log Analyzer
-Input: pasted logs  
-Output: counts for errors/warnings/auth failures/IP summary
-
-### Live Threat Map
-Output: live animated world map style telemetry
-- `PAUSE MAP` / `RESUME MAP`
-- `SOUND ON/OFF` toggles alert tones
-
-### Threat Meter
-Output: low/high/critical style risk bar from scan signals
-
-### Scan History
-Output: timeline of scan records for current user
-
-## 7.2 Red Team (Safe Simulation)
-
-### WiFi Audit
-Checks entered SSID/encryption/password-length posture.
-
-### Packet Analyzer
-Parses pasted packet summaries and flags suspicious port patterns.
-
-### Threat Simulator
-Generates defensive adversary-simulation checklist.
-
-### Website Leak Check
-Quick checks for common exposed file names.
-
-### Recon Graph Engine
-Builds recon graph view from DNS/subdomain style signals.
-
-### Username Hunter
-Checks common public profile URLs for possible username presence.
-
-### Metadata Extractor
-Extracts title/description/generator from web page HTML.
-
-### Tech Stack Detector
-Basic fingerprinting for common web technologies from page source.
-
-### Red Toolkit
-Quick-access links:
-- theHarvester
-- Maltego
-- SpiderFoot
-
-## 7.3 Admin Panel
-
-- `REFRESH USERS`: list accounts
-- `SHOW ALL HISTORY`: view all user history
-- `DB STATS`: show DB or local stats
-- `OPEN DATABASE VIEW`: open table-style DB view
-- `RESET PASSWORD`: set new password for user
-- `ENABLE/DISABLE USER`: toggle user access
-- `DELETE USER`: remove account and history
-
-## 8. Data Stored
-
-### Backend mode (SQLite)
-- Users (hashed passwords)
-- Login logs (time, IP, user-agent, success/fail)
-- Team mode per user
-- Scan history per user
-
-### Local mode
-- Users/history/team/session in browser `localStorage`
-- First-time guide completion flag in browser `localStorage`
-
-## 9. Security Notes
-
-Implemented:
-- bcrypt password hashing (backend mode)
-- JWT auth
-- role-based admin restrictions
-- login/register rate limiting
-- Helmet headers
-- restricted CORS
-- one-time admin DB-view tickets
-
-Still recommended for production:
-- HTTPS reverse proxy
-- secret rotation strategy
+## Documentation
+- Backend operational details: backend/README.md
+- Faculty presentation document: docs/FACULTY-PRESENTATION.md
 - stronger audit/monitoring
 - secure token storage strategy
 
