@@ -23,12 +23,15 @@ let currentRole="user";
 let currentEmail="";
 let currentAuthProvider="";
 let currentPasswordSet=true;
+let vantaBotName="VANTA PRIME";
+let vantaLastWorkflow=null;
 let authMode="login";
 let backendReady=false;
 let apiToken=localStorage.getItem(API_TOKEN_KEY)||"";
 let soundEnabled=(localStorage.getItem(SOUND_KEY)||"1")==="1";
 let audioCtx=null;
 let lastSoundAt=0;
+let lastSpeechAt=0;
 let mapRunning=true;
 let mapTimer=null;
 let mapEvents=[];
@@ -348,7 +351,50 @@ soundEnabled=!soundEnabled;
 localStorage.setItem(SOUND_KEY,soundEnabled?"1":"0");
 const btn=document.getElementById("soundBtn");
 if(btn) btn.innerText=soundEnabled?"SOUND ON":"SOUND OFF";
-if(soundEnabled) sfx("ok");
+if(soundEnabled){
+  sfx("ok");
+  if(currentUser===AUTH_USER && currentRole==="admin") speakText("Voice channel online, boss.");
+}else{
+  stopSpeech();
+}
+}
+
+function stopSpeech(){
+try{
+if(window.speechSynthesis) window.speechSynthesis.cancel();
+}catch(e){}
+}
+
+function pickSpeechVoice(){
+try{
+if(!window.speechSynthesis) return null;
+let voices=window.speechSynthesis.getVoices()||[];
+if(!voices.length) return null;
+return voices.find(v=>/en-in|en-us|en-gb/i.test(v.lang||"")) || voices.find(v=>/male|david|mark|ryan|google/i.test((v.name||"")+" "+(v.voiceURI||""))) || voices[0];
+}catch(e){
+return null;
+}
+}
+
+function speakText(text,priority){
+if(!soundEnabled) return;
+if(currentUser!==AUTH_USER || currentRole!=="admin") return;
+let clean=String(text||"").replace(/\s+/g," ").trim();
+if(!clean) return;
+const now=Date.now();
+if(!priority && now-lastSpeechAt<1800) return;
+lastSpeechAt=now;
+try{
+if(!window.speechSynthesis || typeof SpeechSynthesisUtterance==="undefined") return;
+if(priority) window.speechSynthesis.cancel();
+let utter=new SpeechSynthesisUtterance(clean);
+utter.rate=1;
+utter.pitch=0.95;
+utter.volume=0.95;
+let voice=pickSpeechVoice();
+if(voice) utter.voice=voice;
+window.speechSynthesis.speak(utter);
+}catch(e){}
 }
 
 function randInt(min,max){ return Math.floor(Math.random()*(max-min+1))+min; }
@@ -553,6 +599,7 @@ btn.classList.toggle("activeNav",btn.getAttribute("data-module")===id);
 if(id==="history") renderHistory();
 if(id==="dashboard" || id==="threatmeter") renderDashboard();
 if(id==="admin") refreshAdminPanel();
+if(id==="vanta") refreshVantaStatus();
 if(id==="osintdir") renderOsintDirectory();
 if(id==="intel"){
 refreshThreatIntelFeeds(true);
@@ -1079,6 +1126,9 @@ status.innerText="Welcome "+currentUser+" sir!";
 setAuthState(true);
 applyTeam(r.team||"blue");
 updateCurrentUserLabel();
+if(currentUser===AUTH_USER && currentRole==="admin"){
+  speakText(`Welcome back boss. ${vantaBotName} command console is ready.`,true);
+}
 })
 .catch(err=>{
 status.classList.add("bad");
@@ -1099,6 +1149,9 @@ setAuthState(true);
 let savedTeam=localStorage.getItem(TEAM_KEY+"_"+currentUser)||"blue";
 applyTeam(savedTeam);
 updateCurrentUserLabel();
+if(currentUser===AUTH_USER && currentRole==="admin"){
+  speakText(`Welcome back boss. Local command console is ready.`,true);
+}
 return;
 }
 status.classList.add("bad");
@@ -1496,6 +1549,117 @@ let base=API_BASE.replace(/\/api$/,"");
 window.open(base+r.url,"_blank");
 })
 .catch(e=>{ if(out) log(out,e.message||"db view ticket failed","bad"); });
+}
+
+function appendVantaChat(role,text,className){
+let box=document.getElementById("vantaChat");
+if(!box) return;
+let div=document.createElement("div");
+div.className=className||"";
+div.innerText=(role==="user"?"YOU":"VANTA")+": "+text;
+box.appendChild(div);
+box.scrollTop=box.scrollHeight;
+}
+
+async function refreshVantaStatus(){
+if(!ensureAdmin()) return;
+let out=document.getElementById("vantaOutput");
+let meta=document.getElementById("vantaMeta");
+if(!out || !meta) return;
+out.innerHTML="";
+try{
+let data=await apiRequest("/admin/ai/status");
+vantaBotName=data.botName||"VANTA PRIME";
+meta.innerText=`${vantaBotName} | Gemini ${data.geminiConfigured?"READY":"NOT CONFIGURED"} | Model: ${data.model||"n/a"} | Users: ${data.counts?.users||0} | Logins: ${data.counts?.logins||0} | Scans: ${data.counts?.scans||0}`;
+if(data.lastRun){
+log(out,`Last workflow: ${data.lastRun.target} | ${String(data.lastRun.team||"blue").toUpperCase()} | Risk ${data.lastRun.risk?.level||"N/A"} (${data.lastRun.risk?.score||0}/100)`,"good");
+}
+if(!data.geminiConfigured){
+log(out,"Add GEMINI_API_KEY in backend environment to enable AI summaries and chat reasoning.","warn");
+}
+}catch(e){
+log(out,e.message||"VANTA status failed","bad");
+}
+}
+
+function getVantaSelections(){
+return Array.from(document.querySelectorAll("#vantaChecks input[type='checkbox']:checked"))
+  .map(x=>x.value)
+  .filter(Boolean);
+}
+
+async function runVantaWorkflow(){
+if(!ensureAdmin()) return;
+let target=(document.getElementById("vantaTarget")?.value||"").trim();
+let team=(document.getElementById("vantaTeam")?.value||"blue").trim().toLowerCase();
+let out=document.getElementById("vantaOutput");
+if(!out) return;
+out.innerHTML="";
+if(!target){
+log(out,"Enter target domain first.","warn");
+return;
+}
+let selections=getVantaSelections();
+log(out,`Running ${vantaBotName} workflow for ${target} ...`);
+try{
+let data=await apiRequest("/admin/ai/run",{method:"POST",body:{target,team,selections}});
+vantaLastWorkflow=data.workflow||null;
+let w=data.workflow||{};
+log(out,`${data.botName||vantaBotName} completed ${String(w.team||team).toUpperCase()} workflow for ${w.target||target}.`,`good`);
+log(out,`Risk: ${w.risk?.level||"N/A"} (${w.risk?.score||0}/100)`,w.risk?.level==="LOW"?"good":(w.risk?.level==="MEDIUM"?"warn":"bad"));
+if(Array.isArray(w.results?.subdomains)) log(out,`Subdomains: ${w.results.subdomains.length}`);
+if(Array.isArray(w.results?.ports?.ports)) log(out,`Ports: ${w.results.ports.ports.join(", ")||"none"}`);
+if(Array.isArray(w.results?.tech) && w.results.tech.length) log(out,`Tech: ${w.results.tech.join(", ")}`);
+if(w.analysis) log(out,w.analysis,"");
+appendVantaChat("assistant",`${data.botName||vantaBotName} completed workflow for ${w.target||target}.`, "good");
+if(w.risk?.level){
+  speakText(`${data.botName||vantaBotName} completed analysis for ${w.target||target}. Risk level ${String(w.risk.level).toLowerCase()}.`);
+}
+refreshVantaStatus();
+}catch(e){
+log(out,e.message||"VANTA workflow failed","bad");
+}
+}
+
+async function sendVantaChat(){
+if(!ensureAdmin()) return;
+let input=document.getElementById("vantaPrompt");
+let text=(input?.value||"").trim();
+let out=document.getElementById("vantaOutput");
+if(!text){
+if(out) log(out,"Enter a VANTA prompt first.","warn");
+return;
+}
+appendVantaChat("user",text);
+if(input) input.value="";
+try{
+let context=vantaLastWorkflow?JSON.stringify({
+target:vantaLastWorkflow.target,
+team:vantaLastWorkflow.team,
+risk:vantaLastWorkflow.risk,
+selections:vantaLastWorkflow.selections
+}):"";
+let data=await apiRequest("/admin/ai/chat",{method:"POST",body:{message:text,context}});
+if(data.workflow) vantaLastWorkflow=data.workflow;
+appendVantaChat("assistant",data.reply||`${data.botName||vantaBotName} responded.`,data.mode==="command"?"good":"");
+if(data.reply) speakText(String(data.reply).slice(0,220));
+if(data.data?.users){
+appendVantaChat("assistant",`Users: ${data.data.users.map(u=>`${u.username}${u.disabled?'(disabled)':''}`).join(", ")}`,"");
+}
+if(data.data?.counts){
+appendVantaChat("assistant",`Counts -> users ${data.data.counts.users}, logins ${data.data.counts.logins}, scans ${data.data.counts.scans}`,"");
+}
+if(data.data?.history){
+appendVantaChat("assistant",data.data.history.map(h=>`[${h.username}] ${h.type} ${h.target} ${h.status}`).join(" | "),"");
+}
+if(data.data?.user){
+let u=data.data.user;
+appendVantaChat("assistant",`User ${u.username} | ${u.email} | ${u.role} | ${u.disabled?"disabled":"active"}`,"");
+}
+refreshVantaStatus();
+}catch(e){
+appendVantaChat("assistant",e.message||"VANTA chat failed","bad");
+}
 }
 
 document.addEventListener("keydown",e=>{
@@ -3376,6 +3540,9 @@ localStorage.setItem(SESSION_KEY,currentUser);
 setAuthState(true);
 applyTeam(me.team||"blue");
 updateCurrentUserLabel();
+if(currentUser===AUTH_USER && currentRole==="admin"){
+  setTimeout(()=>speakText(`Welcome back boss. ${vantaBotName} is standing by.`,true),250);
+}
 openFirstTimeGuide(false);
 return;
 }catch(e){

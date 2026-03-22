@@ -24,6 +24,8 @@ const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || "";
 const GITHUB_CLIENT_ID = process.env.GITHUB_CLIENT_ID || "";
 const GITHUB_CLIENT_SECRET = process.env.GITHUB_CLIENT_SECRET || "";
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
 const MAIL_FROM = process.env.MAIL_FROM || process.env.SMTP_FROM || "onboarding@resend.dev";
 const SMTP_HOST = process.env.SMTP_HOST || "";
@@ -47,8 +49,10 @@ const intelFeedCache = {
   sourceStats: { maliciousIps: 0, botnetIps: 0, phishingDomains: 0 }
 };
 const oauthStates = new Map();
+const adminAiState = new Map();
 let mailTransport = null;
 let resendClient = null;
+const ADMIN_BOT_NAME = "VANTA PRIME";
 
 function resendEnabled() {
   return !!RESEND_API_KEY;
@@ -58,6 +62,10 @@ function getResendClient() {
   if (!resendEnabled()) return null;
   if (!resendClient) resendClient = new Resend(RESEND_API_KEY);
   return resendClient;
+}
+
+function geminiEnabled() {
+  return !!GEMINI_API_KEY;
 }
 
 function smtpEnabled() {
@@ -176,6 +184,349 @@ async function sendLoginAlertEmail({ email, username, ip, userAgent, provider })
   if (!transport) return false;
   await transport.sendMail({ from: SMTP_FROM, to: email, subject, text, html });
   return true;
+}
+
+function extractGeminiText(data) {
+  const candidates = Array.isArray(data?.candidates) ? data.candidates : [];
+  for (const candidate of candidates) {
+    const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+    const text = parts.map((p) => String(p?.text || "")).join("").trim();
+    if (text) return text;
+  }
+  return "";
+}
+
+async function callGeminiText(prompt, systemInstruction = "") {
+  if (!geminiEnabled()) {
+    throw new Error("Gemini API is not configured");
+  }
+  const body = {
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: {
+      temperature: 0.3,
+      maxOutputTokens: 1400
+    }
+  };
+  if (systemInstruction) {
+    body.systemInstruction = { parts: [{ text: systemInstruction }] };
+  }
+  const data = await fetchJsonWithTimeout(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": GEMINI_API_KEY
+      },
+      body: JSON.stringify(body)
+    }
+  );
+  const text = extractGeminiText(data);
+  if (!text) throw new Error("Gemini returned empty content");
+  return text;
+}
+
+async function resolveDomainToIp(domain) {
+  const host = normalizeHost(domain);
+  if (!host) return "";
+  if (isIPv4(host)) return host;
+  const dns = await fetchJsonWithTimeout(`https://dns.google/resolve?name=${encodeURIComponent(host)}&type=A`).catch(() => ({}));
+  const answers = Array.isArray(dns?.Answer) ? dns.Answer : [];
+  const row = answers.find((x) => isIPv4(String(x?.data || "").trim()));
+  return row ? String(row.data).trim() : "";
+}
+
+async function collectAiDns(host) {
+  const [aResp, aaaaResp, mxResp, nsResp, txtResp] = await Promise.all([
+    fetchJsonWithTimeout(`https://dns.google/resolve?name=${encodeURIComponent(host)}&type=A`).catch(() => ({})),
+    fetchJsonWithTimeout(`https://dns.google/resolve?name=${encodeURIComponent(host)}&type=AAAA`).catch(() => ({})),
+    fetchJsonWithTimeout(`https://dns.google/resolve?name=${encodeURIComponent(host)}&type=MX`).catch(() => ({})),
+    fetchJsonWithTimeout(`https://dns.google/resolve?name=${encodeURIComponent(host)}&type=NS`).catch(() => ({})),
+    fetchJsonWithTimeout(`https://dns.google/resolve?name=${encodeURIComponent(host)}&type=TXT`).catch(() => ({}))
+  ]);
+  const mapAnswers = (resp) => (Array.isArray(resp?.Answer) ? resp.Answer.map((x) => String(x?.data || "").trim()).filter(Boolean) : []);
+  return {
+    a: mapAnswers(aResp),
+    aaaa: mapAnswers(aaaaResp),
+    mx: mapAnswers(mxResp),
+    ns: mapAnswers(nsResp),
+    txt: mapAnswers(txtResp).slice(0, 12)
+  };
+}
+
+async function collectAiWhois(host) {
+  const domain = normalizeHost(host);
+  const data = await fetchJsonWithTimeout(`https://rdap.org/domain/${encodeURIComponent(domain)}`).catch(() => ({}));
+  const events = Array.isArray(data?.events) ? data.events : [];
+  const registrars = Array.isArray(data?.entities) ? data.entities : [];
+  const registrar = registrars.find((e) => Array.isArray(e?.roles) && e.roles.includes("registrar"));
+  return {
+    handle: String(data?.handle || ""),
+    ldhName: String(data?.ldhName || domain),
+    status: Array.isArray(data?.status) ? data.status : [],
+    registrar: String(registrar?.vcardArray?.[1]?.find?.((x) => x?.[0] === "fn")?.[3] || ""),
+    created: String(events.find((e) => e?.eventAction === "registration")?.eventDate || ""),
+    expires: String(events.find((e) => e?.eventAction === "expiration")?.eventDate || "")
+  };
+}
+
+async function collectAiSubdomains(host) {
+  const rows = await fetchJsonWithTimeout(`https://crt.sh/?q=%25.${encodeURIComponent(host)}&output=json`).catch(() => []);
+  const names = new Set();
+  if (Array.isArray(rows)) {
+    rows.slice(0, 400).forEach((row) => {
+      String(row?.name_value || "")
+        .split(/\n+/)
+        .map((x) => x.replace(/^\*\./, "").trim().toLowerCase())
+        .filter((x) => x && x.endsWith(host))
+        .forEach((x) => names.add(x));
+    });
+  }
+  return Array.from(names).sort().slice(0, 120);
+}
+
+async function collectAiPorts(host) {
+  const ip = await resolveDomainToIp(host);
+  if (!ip) return { ip: "", ports: [], vulns: [] };
+  const data = await fetchJsonWithTimeout(`https://internetdb.shodan.io/${encodeURIComponent(ip)}`).catch(() => ({}));
+  return {
+    ip,
+    ports: Array.isArray(data?.ports) ? data.ports : [],
+    vulns: Array.isArray(data?.vulns) ? data.vulns : [],
+    hostnames: Array.isArray(data?.hostnames) ? data.hostnames : []
+  };
+}
+
+async function collectAiSsl(host) {
+  const data = await fetchJsonWithTimeout(`https://api.ssllabs.com/api/v3/analyze?host=${encodeURIComponent(host)}&publish=off&all=done&fromCache=on`).catch(() => ({}));
+  return {
+    status: String(data?.status || "UNKNOWN"),
+    endpoints: Array.isArray(data?.endpoints) ? data.endpoints.map((e) => ({
+      ipAddress: String(e?.ipAddress || ""),
+      grade: String(e?.grade || e?.statusMessage || "")
+    })) : []
+  };
+}
+
+async function collectAiThreat(host) {
+  const normalized = normalizeHost(host);
+  const ip = await resolveDomainToIp(normalized);
+  const feeds = await loadThreatFeeds();
+  const domainHits = feeds.phishingDomains.has(normalized) ? ["openphish-domain"] : [];
+  const ipHits = ip ? [
+    feeds.maliciousIps.has(ip) ? "ipsum-malicious-ip" : "",
+    feeds.botnetIps.has(ip) ? "feodo-botnet-ip" : ""
+  ].filter(Boolean) : [];
+  const [domainUrlhaus, ipUrlhaus] = await Promise.all([
+    lookupUrlhaus(normalized, "domain").catch(() => ({ hit: false, evidence: "unavailable" })),
+    ip ? lookupUrlhaus(ip, "ip").catch(() => ({ hit: false, evidence: "unavailable" })) : Promise.resolve({ hit: false, evidence: "no ip" })
+  ]);
+  return {
+    ip,
+    domainHits,
+    ipHits,
+    urlhaus: {
+      domain: domainUrlhaus,
+      ip: ipUrlhaus
+    }
+  };
+}
+
+async function collectAiTech(host) {
+  const url = /^https?:\/\//i.test(host) ? host : `https://${host}`;
+  const html = (await fetchTextWithTimeout(url).catch(() => "")).toLowerCase();
+  const hits = [];
+  if (/wp-content|wordpress/.test(html)) hits.push("WordPress");
+  if (/shopify/.test(html)) hits.push("Shopify");
+  if (/wix-static|wix.com/.test(html)) hits.push("Wix");
+  if (/__next|react/.test(html)) hits.push("React/Next.js");
+  if (/angular/.test(html)) hits.push("Angular");
+  if (/vue/.test(html)) hits.push("Vue");
+  if (/cloudflare/.test(html)) hits.push("Cloudflare");
+  if (/google-analytics|gtag\(/.test(html)) hits.push("Google Analytics");
+  if (/bootstrap/.test(html)) hits.push("Bootstrap");
+  return hits;
+}
+
+async function collectAiLeak(host) {
+  const url = /^https?:\/\//i.test(host) ? host : `https://${host}`;
+  const html = await fetchTextWithTimeout(url).catch(() => "");
+  const emails = Array.from(new Set((html.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || []).slice(0, 30)));
+  const forms = (html.match(/<form\b/gi) || []).length;
+  const secrets = [];
+  if (/api[_-]?key/i.test(html)) secrets.push("api-key marker");
+  if (/aws[_-]?secret/i.test(html)) secrets.push("aws-secret marker");
+  if (/authorization/i.test(html)) secrets.push("authorization marker");
+  return { emails, forms, secrets };
+}
+
+function buildAiRisk(results) {
+  let score = 0;
+  const subdomains = Array.isArray(results.subdomains) ? results.subdomains.length : 0;
+  const ports = Array.isArray(results.ports?.ports) ? results.ports.ports.length : 0;
+  const vulnCount = Array.isArray(results.ports?.vulns) ? results.ports.vulns.length : 0;
+  const techCount = Array.isArray(results.tech) ? results.tech.length : 0;
+  const emailCount = Array.isArray(results.leak?.emails) ? results.leak.emails.length : 0;
+  const secretCount = Array.isArray(results.leak?.secrets) ? results.leak.secrets.length : 0;
+  const threatCount = (results.threat?.domainHits?.length || 0) + (results.threat?.ipHits?.length || 0)
+    + (results.threat?.urlhaus?.domain?.hit ? 1 : 0) + (results.threat?.urlhaus?.ip?.hit ? 1 : 0);
+  if (subdomains >= 20) score += 18;
+  else if (subdomains >= 5) score += 9;
+  score += Math.min(24, ports * 3);
+  score += Math.min(25, vulnCount * 6);
+  score += Math.min(12, emailCount * 3);
+  score += Math.min(10, secretCount * 5);
+  score += Math.min(18, threatCount * 6);
+  if (techCount >= 4) score += 6;
+  const level = score >= 70 ? "CRITICAL" : score >= 50 ? "HIGH" : score >= 25 ? "MEDIUM" : "LOW";
+  return { score: clampNumber(score, 0, 100), level };
+}
+
+function buildHeuristicAiSummary({ target, team, selections, results, risk }) {
+  const lines = [];
+  lines.push(`${team.toUpperCase()} assessment for ${target}`);
+  if (results.subdomains) lines.push(`Subdomains discovered: ${results.subdomains.length}`);
+  if (results.ports?.ports) lines.push(`Open ports: ${results.ports.ports.join(", ") || "none"}`);
+  if (results.ssl?.status) lines.push(`SSL status: ${results.ssl.status}`);
+  if (results.dns?.ns?.length) lines.push(`Name servers: ${results.dns.ns.slice(0, 4).join(", ")}`);
+  if (results.tech?.length) lines.push(`Detected stack: ${results.tech.join(", ")}`);
+  if (results.leak?.emails?.length) lines.push(`Public emails exposed in page source: ${results.leak.emails.length}`);
+  if ((results.threat?.domainHits?.length || 0) + (results.threat?.ipHits?.length || 0) > 0) {
+    lines.push(`Threat intel hits present on discovered assets.`);
+  }
+  lines.push(`Risk score: ${risk.level} (${risk.score}/100)`);
+  if (team === "blue") lines.push("Focus next on patching exposure, reducing unnecessary services, and validating external attack surface.");
+  if (team === "red") lines.push("Focus next on reconnaissance correlation and evidence-led mapping only within written authorization.");
+  lines.push(`Selections executed: ${selections.join(", ")}`);
+  return lines.join("\n");
+}
+
+async function runAdminAiWorkflow({ target, team, selections }) {
+  const host = normalizeHost(target);
+  if (!host || !isLikelyDomain(host)) {
+    throw new Error("Enter a valid domain");
+  }
+  const normalizedSelections = [...new Set((Array.isArray(selections) ? selections : []).map((x) => String(x || "").trim().toLowerCase()).filter(Boolean))];
+  const activeSelections = normalizedSelections.length ? normalizedSelections : ["dns", "whois", "ssl", "subdomains", "ports", "threat", "tech", "leak"];
+  const results = {};
+  if (activeSelections.includes("dns")) results.dns = await collectAiDns(host);
+  if (activeSelections.includes("whois")) results.whois = await collectAiWhois(host);
+  if (activeSelections.includes("ssl")) results.ssl = await collectAiSsl(host);
+  if (activeSelections.includes("subdomains")) results.subdomains = await collectAiSubdomains(host);
+  if (activeSelections.includes("ports")) results.ports = await collectAiPorts(host);
+  if (activeSelections.includes("threat")) results.threat = await collectAiThreat(host);
+  if (activeSelections.includes("tech")) results.tech = await collectAiTech(host);
+  if (activeSelections.includes("leak")) results.leak = await collectAiLeak(host);
+  const risk = buildAiRisk(results);
+  const prompt = [
+    `You are ${ADMIN_BOT_NAME}, an admin-only AI copilot inside a security operations console.`,
+    `Target: ${host}`,
+    `Team mode: ${team}`,
+    `Selections: ${activeSelections.join(", ")}`,
+    `Return concise markdown with: Summary, Key Findings, Risk, and Next Steps.`,
+    `Keep it focused on authorized security assessment and defensive interpretation.`,
+    `Structured results JSON:`,
+    JSON.stringify({ target: host, team, selections: activeSelections, results, risk }, null, 2)
+  ].join("\n\n");
+  let analysis = buildHeuristicAiSummary({ target: host, team, selections: activeSelections, results, risk });
+  if (geminiEnabled()) {
+    analysis = await callGeminiText(prompt, `You are ${ADMIN_BOT_NAME}. Help an admin run blue-team and authorized red-team analysis over existing findings. Do not provide exploit steps. Provide concise, actionable analysis.`);
+  }
+  return { target: host, team, selections: activeSelections, results, risk, analysis };
+}
+
+async function getAdminCounts() {
+  const [users, logins, history] = await Promise.all([
+    one("SELECT COUNT(*)::int c FROM users"),
+    one("SELECT COUNT(*)::int c FROM login_logs"),
+    one("SELECT COUNT(*)::int c FROM scan_history")
+  ]);
+  return {
+    users: Number(users?.c || 0),
+    logins: Number(logins?.c || 0),
+    scans: Number(history?.c || 0)
+  };
+}
+
+function parseAiRunCommand(message) {
+  const m = String(message || "").trim().match(/^(scan|analyze|run)\s+([a-z0-9.-]+\.[a-z]{2,})(?:\s+(blue|red))?(?:\s+([a-z,\s-]+))?$/i);
+  if (!m) return null;
+  return {
+    target: m[2],
+    team: (m[3] || "blue").toLowerCase(),
+    selections: String(m[4] || "").split(/[,\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean)
+  };
+}
+
+async function handleAdminAiCommand(req, message) {
+  const clean = String(message || "").trim();
+  const lower = clean.toLowerCase();
+  if (!clean) return { reply: "Enter a command or question.", mode: "empty" };
+
+  const runCommand = parseAiRunCommand(clean);
+  if (runCommand) {
+    const workflow = await runAdminAiWorkflow(runCommand);
+    adminAiState.set(req.user.id, workflow);
+    return {
+      reply: `${ADMIN_BOT_NAME} completed ${runCommand.team.toUpperCase()} workflow for ${workflow.target}. Risk: ${workflow.risk.level} (${workflow.risk.score}/100).`,
+      mode: "workflow",
+      workflow
+    };
+  }
+
+  if (/(show|list).*(users|accounts)|how many (users|accounts)/.test(lower)) {
+    const { rows } = await q("SELECT username,email,role,disabled FROM users ORDER BY username ASC LIMIT 200");
+    const counts = await getAdminCounts();
+    return {
+      mode: "command",
+      reply: `${ADMIN_BOT_NAME}: ${counts.users} accounts found.`,
+      data: { users: rows, counts }
+    };
+  }
+
+  if (/show history|recent history|scan history/.test(lower)) {
+    const { rows } = await q(`
+      SELECT u.username, h.time, h.type, h.target, h.status
+      FROM scan_history h JOIN users u ON u.id=h.user_id
+      ORDER BY h.id DESC LIMIT 40
+    `);
+    return { mode: "command", reply: `${ADMIN_BOT_NAME}: recent history loaded (${rows.length} rows).`, data: { history: rows } };
+  }
+
+  if (/db stats|database stats|overview/.test(lower)) {
+    const counts = await getAdminCounts();
+    return { mode: "command", reply: `${ADMIN_BOT_NAME}: users=${counts.users}, logins=${counts.logins}, scans=${counts.scans}.`, data: { counts } };
+  }
+
+  let m = lower.match(/^show user\s+([a-z0-9_.-]{3,24})$/i);
+  if (m) {
+    const row = await one("SELECT username,email,role,disabled,created_at FROM users WHERE username=$1", [m[1]]);
+    if (!row) return { mode: "command", reply: `${ADMIN_BOT_NAME}: user not found.` };
+    return { mode: "command", reply: `${ADMIN_BOT_NAME}: user ${row.username} loaded.`, data: { user: row } };
+  }
+
+  m = lower.match(/^delete user\s+([a-z0-9_.-]{3,24})$/i);
+  if (m) {
+    const username = m[1];
+    if (username === ADMIN_USER) return { mode: "command", reply: `${ADMIN_BOT_NAME}: core admin cannot be deleted.` };
+    const row = await one("SELECT id FROM users WHERE username=$1", [username]);
+    if (!row) return { mode: "command", reply: `${ADMIN_BOT_NAME}: user not found.` };
+    await q("DELETE FROM users WHERE id=$1", [row.id]);
+    return { mode: "command", reply: `${ADMIN_BOT_NAME}: deleted user ${username}.` };
+  }
+
+  m = lower.match(/^(disable|enable) user\s+([a-z0-9_.-]{3,24})$/i);
+  if (m) {
+    const disable = m[1] === "disable";
+    const username = m[2];
+    if (username === ADMIN_USER && disable) return { mode: "command", reply: `${ADMIN_BOT_NAME}: core admin cannot be disabled.` };
+    const row = await one("SELECT id FROM users WHERE username=$1", [username]);
+    if (!row) return { mode: "command", reply: `${ADMIN_BOT_NAME}: user not found.` };
+    await q("UPDATE users SET disabled=$1, updated_at=$2 WHERE id=$3", [disable ? 1 : 0, new Date().toISOString(), row.id]);
+    return { mode: "command", reply: `${ADMIN_BOT_NAME}: ${disable ? "disabled" : "enabled"} user ${username}.` };
+  }
+
+  return null;
 }
 
 function clampNumber(v, min, max) {
@@ -1611,6 +1962,72 @@ app.post("/api/admin/delete-user", authRequired, adminRequired, asyncWrap(async 
 
   await q("DELETE FROM users WHERE id=$1", [user.id]);
   res.json({ ok: true });
+}));
+
+app.get("/api/admin/ai/status", authRequired, adminRequired, asyncWrap(async (req, res) => {
+  const counts = await getAdminCounts();
+  const lastRun = adminAiState.get(req.user.id) || null;
+  res.json({
+    ok: true,
+    botName: ADMIN_BOT_NAME,
+    geminiConfigured: geminiEnabled(),
+    model: GEMINI_MODEL,
+    counts,
+    lastRun: lastRun ? {
+      target: lastRun.target,
+      team: lastRun.team,
+      selections: lastRun.selections,
+      risk: lastRun.risk
+    } : null
+  });
+}));
+
+app.post("/api/admin/ai/run", authRequired, adminRequired, asyncWrap(async (req, res) => {
+  const target = String(req.body.target || "").trim();
+  const team = String(req.body.team || "blue").trim().toLowerCase() === "red" ? "red" : "blue";
+  const selections = Array.isArray(req.body.selections) ? req.body.selections : [];
+  const workflow = await runAdminAiWorkflow({ target, team, selections });
+  adminAiState.set(req.user.id, workflow);
+  res.json({
+    ok: true,
+    botName: ADMIN_BOT_NAME,
+    workflow
+  });
+}));
+
+app.post("/api/admin/ai/chat", authRequired, adminRequired, asyncWrap(async (req, res) => {
+  const message = String(req.body.message || "").trim();
+  const context = String(req.body.context || "").trim().slice(0, 12000);
+  const direct = await handleAdminAiCommand(req, message);
+  if (direct) return res.json({ ok: true, botName: ADMIN_BOT_NAME, ...direct });
+
+  const counts = await getAdminCounts();
+  const lastRun = adminAiState.get(req.user.id) || null;
+  if (!geminiEnabled()) {
+    return res.json({
+      ok: true,
+      botName: ADMIN_BOT_NAME,
+      mode: "fallback",
+      reply: `${ADMIN_BOT_NAME}: Gemini API is not configured. I can still handle admin commands like show users, show history, db stats, delete user <name>, disable user <name>, enable user <name>, or run <domain> blue dns ssl ports.`
+    });
+  }
+
+  const prompt = [
+    `You are ${ADMIN_BOT_NAME}, an admin-only AI operator inside a security operations platform.`,
+    `Current counts: users=${counts.users}, logins=${counts.logins}, scans=${counts.scans}.`,
+    lastRun ? `Latest workflow context: ${JSON.stringify({
+      target: lastRun.target,
+      team: lastRun.team,
+      selections: lastRun.selections,
+      risk: lastRun.risk
+    })}` : "No saved workflow context yet.",
+    context ? `Extra frontend context:\n${context}` : "",
+    `User message: ${message}`,
+    `Reply in concise markdown. If the user asks for admin actions, tell them the exact supported command forms. Stay inside authorized security operations and do not provide exploit instructions.`
+  ].filter(Boolean).join("\n\n");
+
+  const reply = await callGeminiText(prompt, `You are ${ADMIN_BOT_NAME}. Help the admin understand findings, prioritize next steps, and operate this console safely.`);
+  res.json({ ok: true, botName: ADMIN_BOT_NAME, mode: "ai", reply });
 }));
 
 app.use((err, _req, res, _next) => {
