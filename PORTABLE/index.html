@@ -629,23 +629,62 @@
     </div>
 
     <div id="vanta" class="module adminOnly">
-      <h3>Nexus Sentinel AI</h3>
-      <div id="vantaMeta" class="clock">Admin AI workspace for domain analysis, platform control, and investigative chat.</div>
-      <div class="aiWorkspace">
-        <div class="aiControlCard">
-          <div class="dorkGrid2">
-            <div class="dorkField">
-              <label>Target Domain</label>
-              <input id="vantaTarget" placeholder="example.com *">
-            </div>
-            <div class="dorkField">
-              <label>Team Mode</label>
-              <select id="vantaTeam">
-                <option value="blue">Blue Team</option>
-                <option value="red">Red Team</option>
-              </select>
-            </div>
+      <div class="nexusHero">
+        <div class="nexusGreetingRow">
+          <div class="nexusSpark" aria-hidden="true">&#10022;</div>
+          <div class="nexusGreetingText">
+            <div class="nexusHello">Hi <span id="nexusUserName">vishv</span></div>
+            <h3>Where should we start?</h3>
+            <p>Nexus can analyze a target, compare findings, explain results, or manage the platform for admin operations.</p>
           </div>
+        </div>
+        <div class="nexusStatusBar">
+          <div id="vantaMeta" class="clock">Nexus workspace is syncing backend status, model state, and operational counts.</div>
+        </div>
+      </div>
+
+      <div class="nexusComposerCard">
+        <div id="vantaChat" class="terminal aiChatPanel nexusConversation"></div>
+        <div class="nexusComposerShell">
+          <textarea id="vantaPrompt" placeholder="Ask Nexus to analyze a domain, compare findings, show users, explain SSL or DNS results, or run a workflow..."></textarea>
+          <div class="nexusComposerFooter">
+            <div class="nexusComposerTools">
+              <button class="nexusGhostBtn" onclick="toggleNexusTray()">Tools</button>
+              <button class="nexusGhostBtn" onclick="refreshVantaStatus()">Refresh</button>
+            </div>
+            <button class="nexusPrimaryBtn" onclick="sendVantaChat()">Ask Nexus</button>
+          </div>
+        </div>
+        <div class="nexusPromptChips">
+          <button class="nexusChip" onclick="setNexusPrompt('Analyze example.com with DNS, WHOIS, SSL, subdomains, ports, threat intel, and summarize the risks.')">Analyze a domain</button>
+          <button class="nexusChip" onclick="setNexusPrompt('Show users, login count, scan count, and current admin summary.')">Show platform stats</button>
+          <button class="nexusChip" onclick="setNexusPrompt('Explain the latest workflow findings in simple language and tell me what matters first.')">Explain latest findings</button>
+          <button class="nexusChip" onclick="setNexusPrompt('Compare the latest target with another domain and tell me where the risk is higher.')">Compare targets</button>
+        </div>
+      </div>
+
+      <div id="nexusTray" class="nexusTray">
+        <div class="nexusTrayHeader">
+          <div>
+            <div class="nexusTrayTitle">Analysis Controls</div>
+            <div class="nexusTrayText">Pick the target, choose team mode, select modules, then run a full workflow when needed.</div>
+          </div>
+          <button class="nexusGhostBtn" onclick="runVantaWorkflow()">Run Analysis</button>
+        </div>
+        <div class="nexusTrayGrid">
+          <div class="dorkField">
+            <label>Target Domain</label>
+            <input id="vantaTarget" placeholder="example.com *">
+          </div>
+          <div class="dorkField">
+            <label>Team Mode</label>
+            <select id="vantaTeam">
+              <option value="blue">Blue Team</option>
+              <option value="red">Red Team</option>
+            </select>
+          </div>
+        </div>
+        <div class="nexusTrayChecks">
           <label>Workflow Selection</label>
           <div class="dorkChecks aiChecks" id="vantaChecks">
             <label><input type="checkbox" value="dns" checked> DNS</label>
@@ -657,19 +696,10 @@
             <label><input type="checkbox" value="tech" checked> Tech Stack</label>
             <label><input type="checkbox" value="leak" checked> Leak Surface</label>
           </div>
-          <div class="dorkActions">
-            <button onclick="refreshVantaStatus()">REFRESH STATUS</button>
-            <button onclick="runVantaWorkflow()">RUN ANALYSIS</button>
-          </div>
-        </div>
-        <div class="aiChatCard">
-          <div class="aiPanelHeader">Nexus Chat</div>
-          <div id="vantaChat" class="terminal aiChatPanel"></div>
-          <textarea id="vantaPrompt" placeholder="Ask Nexus: analyze target, show users, db stats, compare findings, or explain results..."></textarea>
-          <button onclick="sendVantaChat()">SEND TO NEXUS</button>
         </div>
       </div>
-      <div id="vantaOutput" class="terminal aiInsightPanel"></div>
+
+      <div id="vantaOutput" class="terminal aiInsightPanel nexusResultPanel"></div>
     </div>
 
     <div id="admin" class="module adminOnly">

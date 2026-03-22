@@ -2118,9 +2118,342 @@ margin-top:10px;
 }
 
 .aegisDockComposerBar button{
+  width:auto !important;
+  padding:10px 16px !important;
+  border-radius:14px !important;
+}
+
+#vanta{
+padding:26px;
+background:
+radial-gradient(circle at top left, rgba(96,165,250,0.08), transparent 30%),
+linear-gradient(180deg, rgba(8,16,28,0.92), rgba(7,13,23,0.96));
+}
+
+.nexusHero{
+display:flex;
+flex-direction:column;
+gap:14px;
+margin-bottom:18px;
+}
+
+.nexusGreetingRow{
+display:flex;
+align-items:flex-start;
+gap:14px;
+}
+
+.nexusSpark{
+display:flex;
+align-items:center;
+justify-content:center;
+width:36px;
+height:36px;
+border-radius:12px;
+background:linear-gradient(135deg, #57b4ff 0%, #8e7dff 52%, #ff7eb6 100%);
+color:#07111d;
+font-size:18px;
+font-weight:700;
+box-shadow:0 10px 28px rgba(87,180,255,0.28);
+flex:0 0 auto;
+}
+
+.nexusGreetingText{
+display:flex;
+flex-direction:column;
+gap:6px;
+}
+
+.nexusHello{
+font-size:20px;
+font-weight:500;
+color:#dfeeff;
+}
+
+.nexusGreetingText h3{
+margin:0;
+font-size:56px;
+line-height:1.02;
+font-weight:500;
+letter-spacing:-1.5px;
+font-family:"Segoe UI", "Inter", sans-serif;
+color:#f6fbff;
+}
+
+.nexusGreetingText p{
+margin:0;
+max-width:860px;
+font-size:15px;
+line-height:1.7;
+color:rgba(221,236,255,0.72);
+}
+
+.nexusStatusBar{
+display:flex;
+align-items:center;
+gap:10px;
+padding:10px 14px;
+border:1px solid rgba(140,198,255,0.10);
+border-radius:18px;
+background:rgba(255,255,255,0.03);
+}
+
+.nexusStatusBar .clock{
+margin:0;
+font-size:12px;
+color:rgba(203,227,255,0.72);
+}
+
+.nexusComposerCard,
+.nexusTray,
+.nexusResultPanel{
+border:1px solid rgba(140,198,255,0.10);
+border-radius:30px;
+background:
+linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.018)),
+rgba(7,12,22,0.82);
+backdrop-filter:blur(18px);
+box-shadow:0 28px 60px rgba(0,0,0,0.24);
+}
+
+.nexusComposerCard{
+padding:18px;
+margin-bottom:18px;
+}
+
+.nexusConversation{
+min-height:180px !important;
+max-height:360px !important;
+padding:8px 6px 14px;
+margin:0 0 12px;
+background:transparent;
+border:none;
+box-shadow:none;
+}
+
+.nexusComposerShell{
+padding:8px;
+border:1px solid rgba(255,255,255,0.06);
+border-radius:32px;
+background:rgba(255,255,255,0.03);
+}
+
+#vantaPrompt{
+min-height:120px;
+padding:18px 20px;
+resize:vertical;
+border:none;
+background:transparent;
+font-size:26px;
+line-height:1.35;
+font-family:"Segoe UI", "Inter", sans-serif;
+color:#eff7ff;
+box-shadow:none;
+}
+
+#vantaPrompt::placeholder{
+color:rgba(235,244,255,0.45);
+font-family:"Segoe UI", "Inter", sans-serif;
+}
+
+#vantaPrompt:focus{
+outline:none;
+box-shadow:none;
+}
+
+.nexusComposerFooter{
+display:flex;
+align-items:center;
+justify-content:space-between;
+gap:12px;
+padding:0 8px 8px;
+}
+
+.nexusComposerTools{
+display:flex;
+align-items:center;
+gap:10px;
+}
+
+.nexusGhostBtn,
+.nexusPrimaryBtn{
 width:auto !important;
-padding:10px 16px !important;
-border-radius:14px !important;
+padding:12px 18px !important;
+border-radius:999px !important;
+font-family:"Segoe UI", "Inter", sans-serif !important;
+font-size:14px !important;
+font-weight:600 !important;
+letter-spacing:0 !important;
+text-transform:none !important;
+box-shadow:none !important;
+}
+
+.nexusGhostBtn{
+border:1px solid rgba(255,255,255,0.10) !important;
+background:rgba(255,255,255,0.04) !important;
+color:#deecff !important;
+}
+
+.nexusPrimaryBtn{
+background:linear-gradient(180deg, #63b3ff, #4d86ff) !important;
+border:1px solid rgba(125,182,255,0.45) !important;
+color:#061120 !important;
+}
+
+.nexusPromptChips{
+display:flex;
+flex-wrap:wrap;
+gap:12px;
+margin-top:16px;
+}
+
+.nexusChip{
+width:auto !important;
+padding:14px 18px !important;
+border-radius:999px !important;
+background:rgba(255,255,255,0.04) !important;
+border:1px solid rgba(255,255,255,0.08) !important;
+color:#f0f6ff !important;
+font-family:"Segoe UI", "Inter", sans-serif !important;
+font-size:14px !important;
+font-weight:500 !important;
+letter-spacing:0 !important;
+text-transform:none !important;
+box-shadow:none !important;
+}
+
+.nexusTray{
+padding:18px 20px;
+margin-bottom:18px;
+overflow:hidden;
+transition:max-height .28s ease, opacity .2s ease, padding .2s ease, margin .2s ease;
+max-height:520px;
+opacity:1;
+}
+
+.nexusTray.collapsed{
+max-height:0;
+opacity:0;
+padding-top:0;
+padding-bottom:0;
+margin-bottom:0;
+border-width:0;
+}
+
+.nexusTrayHeader{
+display:flex;
+align-items:flex-start;
+justify-content:space-between;
+gap:16px;
+margin-bottom:16px;
+}
+
+.nexusTrayTitle{
+font-size:18px;
+font-weight:600;
+color:#f3f8ff;
+}
+
+.nexusTrayText{
+margin-top:4px;
+font-size:13px;
+line-height:1.6;
+color:rgba(209,227,248,0.68);
+}
+
+.nexusTrayGrid{
+display:grid;
+grid-template-columns:minmax(0,1.4fr) minmax(220px,.7fr);
+gap:14px;
+margin-bottom:16px;
+}
+
+.nexusTrayChecks > label{
+display:block;
+margin-bottom:10px;
+font-size:12px;
+letter-spacing:.4px;
+color:rgba(214,229,247,0.72);
+text-transform:uppercase;
+}
+
+.nexusTray .aiChecks{
+display:grid;
+grid-template-columns:repeat(4, minmax(0,1fr));
+gap:10px;
+}
+
+.nexusTray .aiChecks label{
+display:flex;
+align-items:center;
+gap:8px;
+padding:12px 14px;
+border:1px solid rgba(255,255,255,0.06);
+border-radius:16px;
+background:rgba(255,255,255,0.025);
+font-family:"Segoe UI", "Inter", sans-serif;
+font-size:14px;
+color:#e8f3ff;
+}
+
+.nexusTray .dorkField label{
+font-size:12px;
+letter-spacing:.4px;
+text-transform:uppercase;
+color:rgba(214,229,247,0.72);
+}
+
+.nexusTray .dorkField input,
+.nexusTray .dorkField select{
+height:56px;
+border-radius:18px;
+font-family:"Segoe UI", "Inter", sans-serif;
+font-size:16px;
+}
+
+.nexusResultPanel{
+min-height:260px;
+max-height:none !important;
+padding:18px;
+}
+
+.nexusResultPanel.terminal{
+font-family:"Segoe UI", "Inter", sans-serif;
+}
+
+.nexusResultPanel .vantaSectionTitle{
+font-family:"Segoe UI", "Inter", sans-serif;
+font-size:16px;
+font-weight:700;
+letter-spacing:0;
+text-transform:none;
+color:#f3f8ff;
+}
+
+.aiMsg{
+margin-bottom:12px;
+}
+
+.aiBubble{
+max-width:min(78%, 900px);
+padding:14px 18px;
+border-radius:24px;
+font-family:"Segoe UI", "Inter", sans-serif;
+font-size:15px;
+line-height:1.65;
+white-space:pre-wrap;
+}
+
+.aiMsg.assistant .aiBubble{
+background:rgba(255,255,255,0.04);
+border:1px solid rgba(255,255,255,0.06);
+color:#eff7ff;
+}
+
+.aiMsg.user .aiBubble{
+background:linear-gradient(180deg, rgba(98,179,255,0.22), rgba(98,179,255,0.13));
+border:1px solid rgba(98,179,255,0.24);
+color:#f8fcff;
 }
 
 @media (max-width: 900px){
@@ -2135,6 +2468,49 @@ border-radius:14px !important;
     bottom:128px;
     width:auto;
     height:min(68vh, 620px);
+  }
+
+  #vanta{
+    padding:18px;
+  }
+
+  .nexusGreetingRow{
+    gap:12px;
+  }
+
+  .nexusGreetingText h3{
+    font-size:38px;
+    line-height:1.08;
+  }
+
+  #vantaPrompt{
+    min-height:96px;
+    font-size:20px;
+  }
+
+  .nexusComposerFooter,
+  .nexusTrayHeader{
+    flex-direction:column;
+    align-items:stretch;
+  }
+
+  .nexusComposerTools{
+    flex-wrap:wrap;
+  }
+
+  .nexusTrayGrid{
+    grid-template-columns:1fr;
+  }
+
+  .nexusTray .aiChecks{
+    grid-template-columns:repeat(2, minmax(0,1fr));
+  }
+
+  .nexusChip,
+  .nexusGhostBtn,
+  .nexusPrimaryBtn{
+    width:100% !important;
+    justify-content:center;
   }
 }
 

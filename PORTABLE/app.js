@@ -231,6 +231,27 @@ function updateCurrentUserLabel(){
 let el=document.getElementById("currentUserLabel");
 if(!el) return;
 el.innerText=currentUser ? ("User: "+currentUser) : "";
+ syncNexusIdentity();
+}
+
+function syncNexusIdentity(){
+let el=document.getElementById("nexusUserName");
+if(!el) return;
+el.innerText=currentUser||"there";
+}
+
+function setNexusPrompt(text){
+let input=document.getElementById("vantaPrompt");
+if(!input) return;
+input.value=String(text||"").trim();
+input.focus();
+}
+
+function toggleNexusTray(force){
+let tray=document.getElementById("nexusTray");
+if(!tray) return;
+let shouldOpen=typeof force==="boolean" ? force : tray.classList.contains("collapsed");
+tray.classList.toggle("collapsed", !shouldOpen);
 }
 
 function applyFutureToolLabels(){
