@@ -12,7 +12,19 @@ if (isWebContext && /localhost:8787\/api/i.test(savedApiBase)) {
 savedApiBase = "";
 localStorage.removeItem("osint_api_base");
 }
-const API_BASE=savedApiBase||defaultApiBase;
+if (isWebContext && savedApiBase) {
+try {
+  const savedOrigin = new URL(savedApiBase, window.location.origin).origin;
+  if (savedOrigin !== window.location.origin) {
+    savedApiBase = "";
+    localStorage.removeItem("osint_api_base");
+  }
+} catch (e) {
+  savedApiBase = "";
+  localStorage.removeItem("osint_api_base");
+}
+}
+let API_BASE=savedApiBase||defaultApiBase;
 const API_TOKEN_KEY="osint_api_token";
 const SOUND_KEY="osint_sound_enabled";
 const GUIDE_KEY="osint_first_time_guide_seen_v1";
@@ -3828,7 +3840,18 @@ try{
 let h=await apiRequest("/health",{auth:false});
 backendReady=!!h.ok;
 }catch(e){
-backendReady=false;
+if(isWebContext && API_BASE!==defaultApiBase){
+  API_BASE=defaultApiBase;
+  localStorage.removeItem("osint_api_base");
+  try{
+    let h=await apiRequest("/health",{auth:false});
+    backendReady=!!h.ok;
+  }catch(_e){
+    backendReady=false;
+  }
+}else{
+  backendReady=false;
+}
 }
 await loadOAuthProviders();
 
