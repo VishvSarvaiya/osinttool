@@ -390,6 +390,8 @@ if(!audioCtx){
 const Ctx=window.AudioContext||window.webkitAudioContext;
 if(Ctx) audioCtx=new Ctx();
 }
+if(audioCtx && audioCtx.state==="suspended") audioCtx.resume().catch(()=>{});
+}
 
 function initMatrixRain(){
 let canvas=document.getElementById("matrixRain");
@@ -423,8 +425,6 @@ function tick(){
 resize();
 window.addEventListener("resize",resize);
 requestAnimationFrame(tick);
-}
-if(audioCtx && audioCtx.state==="suspended") audioCtx.resume().catch(()=>{});
 }
 
 function playTone(freq=440,duration=0.08,type="sine",gainValue=0.03){
