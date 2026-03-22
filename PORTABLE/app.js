@@ -220,6 +220,59 @@ if(!el) return;
 el.innerText=currentUser ? ("User: "+currentUser) : "";
 }
 
+function applyFutureToolLabels(){
+const labels={
+home:"🏠 Home",
+dashboard:"🛡️ Dashboard",
+ip:"🌐 IP Intel",
+ports:"🚪 Port Scan",
+nmap:"🛰️ Nmap Scan",
+dorks:"🔎 Dork Helper",
+osintdir:"📚 OSINT Directory",
+domain:"🧭 Domain Lookup",
+dns:"📡 DNS Lookup",
+ssl:"🔐 SSL Analyzer",
+breach:"🧷 Breach Checker",
+surface:"🕸️ Attack Surface",
+aithreat:"🧠 AI Threat Analysis",
+intel:"🚨 Threat Intel Feed",
+darkweb:"🕶️ Dark Web Monitor",
+multirecon:"🗺️ Multi-Target Recon",
+autobeast:"⚡ Auto Recon AI",
+report:"📄 Report Generator",
+logs:"🧾 Log Analyzer",
+livemap:"🌍 Live Threat Map",
+threatmeter:"📊 Threat Meter",
+wifi:"📶 WiFi Audit",
+packet:"📦 Packet Analyzer",
+threat:"🎯 Threat Simulator",
+leak:"💧 Website Leak Check",
+webvuln:"🧪 Web Vuln Check",
+recon:"🕸️ Recon Graph Engine",
+username:"👤 Username Hunter",
+meta:"🧬 Metadata Extractor",
+stack:"🧱 Tech Stack Detector",
+redrecon:"🔥 One-Click Red Recon",
+rtoolkit:"🧰 Red Toolkit",
+account:"🔑 Account Security",
+history:"🕘 History",
+vanta:"🤖 VANTA PRIME AI",
+admin:"👑 Admin Panel"
+};
+
+document.querySelectorAll(".sidebar button[data-module]").forEach(btn=>{
+  const key=btn.getAttribute("data-module")||"";
+  if(labels[key]) btn.textContent=labels[key];
+});
+
+document.querySelectorAll(".homeCard").forEach(btn=>{
+  const onclick=btn.getAttribute("onclick")||"";
+  const match=onclick.match(/showModule\('([^']+)'\)/);
+  const key=match?match[1]:"";
+  if(labels[key]) btn.textContent=labels[key];
+});
+}
+
 function setCurrentAccountMeta(user){
 currentEmail=String(user?.email||"").trim();
 currentAuthProvider=String(user?.auth_provider||"").trim().toLowerCase();
@@ -1561,20 +1614,184 @@ box.appendChild(div);
 box.scrollTop=box.scrollHeight;
 }
 
-async function refreshVantaStatus(){
+function vantaLine(out,text,className){
+if(!out) return;
+let div=document.createElement("div");
+div.className=`vantaLine ${className||""}`.trim();
+div.innerText=text;
+out.appendChild(div);
+}
+
+function renderVantaSection(out,title,lines,className){
+if(!out || !Array.isArray(lines) || !lines.length) return;
+let block=document.createElement("div");
+block.className="vantaSection";
+let h=document.createElement("div");
+h.className="vantaSectionTitle";
+h.innerText=title;
+block.appendChild(h);
+lines.forEach(line=>{
+  let row=document.createElement("div");
+  row.className=`vantaSectionRow ${className||""}`.trim();
+  row.innerText=line;
+  block.appendChild(row);
+});
+out.appendChild(block);
+}
+
+function formatVantaValue(value){
+if(value===null || value===undefined || value==="") return "n/a";
+if(Array.isArray(value)) return value.length?value.join(", "):"none";
+if(typeof value==="object") return JSON.stringify(value);
+return String(value);
+}
+
+function renderVantaWorkflow(workflow){
+let out=document.getElementById("vantaOutput");
+if(!out) return;
+out.innerHTML="";
+let w=workflow||{};
+let results=w.results||{};
+let risk=w.risk||{};
+let level=String(risk.level||"N/A").toUpperCase();
+let riskClass=level==="LOW"?"good":(level==="MEDIUM"?"warn":"bad");
+
+vantaLine(out,`${vantaBotName} completed ${String(w.team||"blue").toUpperCase()} workflow for ${w.target||"target"}.`,"good");
+vantaLine(out,`Risk Level: ${level} (${risk.score||0}/100)`,riskClass);
+if(Array.isArray(w.selections) && w.selections.length){
+  vantaLine(out,`Selections: ${w.selections.join(", ")}`,"");
+}
+
+if(results.dns){
+  let dnsLines=[];
+  ["a","aaaa","mx","ns","txt","cname"].forEach(key=>{
+    if(results.dns[key] && results.dns[key].length){
+      dnsLines.push(`${key.toUpperCase()}: ${results.dns[key].join(", ")}`);
+    }
+  });
+  if(!dnsLines.length) dnsLines.push("No DNS records were returned by the current providers.");
+  renderVantaSection(out,"DNS Intelligence",dnsLines);
+}
+
+if(results.whois){
+  let whoisLines=[];
+  [
+    ["Domain",results.whois.ldhName||results.whois.domainName||results.whois.domain],
+    ["Registrar",results.whois.registrar||results.whois.entities],
+    ["Created",results.whois.created||results.whois.createdDate||results.whois.registrationDate],
+    ["Expires",results.whois.expires||results.whois.expirationDate],
+    ["Status",results.whois.status]
+  ].forEach(pair=>{
+    if(pair[1]) whoisLines.push(`${pair[0]}: ${formatVantaValue(pair[1])}`);
+  });
+  if(!whoisLines.length) whoisLines.push("WHOIS / RDAP details were limited for this domain.");
+  renderVantaSection(out,"WHOIS / RDAP",whoisLines);
+}
+
+if(results.ssl){
+  let sslLines=[];
+  [
+    ["Status",results.ssl.status],
+    ["Grade",results.ssl.grade],
+    ["Host",results.ssl.host],
+    ["IP",results.ssl.ipAddress],
+    ["Issuer",results.ssl.issuer],
+    ["Common Name",results.ssl.commonName]
+  ].forEach(pair=>{
+    if(pair[1]) sslLines.push(`${pair[0]}: ${formatVantaValue(pair[1])}`);
+  });
+  if(Array.isArray(results.ssl.altNames) && results.ssl.altNames.length){
+    sslLines.push(`Alt Names: ${results.ssl.altNames.slice(0,20).join(", ")}`);
+  }
+  if(!sslLines.length) sslLines.push("SSL details were not available from the live providers.");
+  renderVantaSection(out,"SSL / Certificate",sslLines);
+}
+
+if(Array.isArray(results.subdomains)){
+  let subdomains=results.subdomains.filter(Boolean);
+  let lines=[`Count: ${subdomains.length}`];
+  if(subdomains.length){
+    lines.push(...subdomains.slice(0,30).map(x=>`- ${x}`));
+    if(subdomains.length>30) lines.push(`... ${subdomains.length-30} more subdomains`);
+  }else{
+    lines.push("No subdomains were collected by the current sources.");
+  }
+  renderVantaSection(out,"Subdomains",lines);
+}
+
+if(results.ports){
+  let portLines=[];
+  if(Array.isArray(results.ports.ports)){
+    portLines.push(`Open Ports: ${results.ports.ports.length?results.ports.ports.join(", "):"none"}`);
+  }
+  if(Array.isArray(results.ports.hostnames) && results.ports.hostnames.length){
+    portLines.push(`Hostnames: ${results.ports.hostnames.join(", ")}`);
+  }
+  if(Array.isArray(results.ports.vulns) && results.ports.vulns.length){
+    portLines.push(`Vulns / CVEs: ${results.ports.vulns.join(", ")}`);
+  }
+  if(!portLines.length) portLines.push("No internet-exposed port data was returned.");
+  renderVantaSection(out,"Port / Service Exposure",portLines);
+}
+
+if(results.threat){
+  let threatLines=[];
+  if(Array.isArray(results.threat.domainHits) && results.threat.domainHits.length){
+    threatLines.push(`Domain Hits: ${results.threat.domainHits.join(", ")}`);
+  }
+  if(Array.isArray(results.threat.ipHits) && results.threat.ipHits.length){
+    threatLines.push(`IP Hits: ${results.threat.ipHits.join(", ")}`);
+  }
+  if(Array.isArray(results.threat.sources) && results.threat.sources.length){
+    threatLines.push(...results.threat.sources.slice(0,20).map(x=>`- ${x}`));
+  }
+  if(!threatLines.length) threatLines.push("No threat-intel matches were detected in the current lookup.");
+  renderVantaSection(out,"Threat Intelligence",threatLines,threatLines.length>1?"warn":"");
+}
+
+if(Array.isArray(results.tech)){
+  let techLines=results.tech.length?[`Detected: ${results.tech.join(", ")}`]:["No clear frontend/server technologies detected."];
+  renderVantaSection(out,"Technology Stack",techLines);
+}
+
+if(results.leak){
+  let leakLines=[];
+  if(Array.isArray(results.leak.emails) && results.leak.emails.length){
+    leakLines.push(`Emails Found: ${results.leak.emails.join(", ")}`);
+  }
+  if(Array.isArray(results.leak.forms) && results.leak.forms.length){
+    leakLines.push(...results.leak.forms.slice(0,12).map(f=>`Form: ${String(f.method||"GET").toUpperCase()} ${f.action||"/"}`));
+  }
+  if(Array.isArray(results.leak.secrets) && results.leak.secrets.length){
+    leakLines.push(...results.leak.secrets.slice(0,12).map(s=>`Secret-like Pattern: ${s}`));
+  }
+  if(Array.isArray(results.leak.queryParams) && results.leak.queryParams.length){
+    leakLines.push(`Risky Params: ${results.leak.queryParams.join(", ")}`);
+  }
+  if(!leakLines.length) leakLines.push("No obvious leak-surface indicators were collected.");
+  renderVantaSection(out,"Leak Surface",leakLines);
+}
+
+if(w.analysis){
+  renderVantaSection(out,"AI Analysis",[String(w.analysis)]);
+}
+out.scrollTop=0;
+}
+
+async function refreshVantaStatus(preserveOutput){
 if(!ensureAdmin()) return;
 let out=document.getElementById("vantaOutput");
 let meta=document.getElementById("vantaMeta");
 if(!out || !meta) return;
-out.innerHTML="";
+if(!preserveOutput) out.innerHTML="";
 try{
 let data=await apiRequest("/admin/ai/status");
 vantaBotName=data.botName||"VANTA PRIME";
 meta.innerText=`${vantaBotName} | Gemini ${data.geminiConfigured?"READY":"NOT CONFIGURED"} | Model: ${data.model||"n/a"} | Users: ${data.counts?.users||0} | Logins: ${data.counts?.logins||0} | Scans: ${data.counts?.scans||0}`;
-if(data.lastRun){
+if(data.lastRun && !preserveOutput){
 log(out,`Last workflow: ${data.lastRun.target} | ${String(data.lastRun.team||"blue").toUpperCase()} | Risk ${data.lastRun.risk?.level||"N/A"} (${data.lastRun.risk?.score||0}/100)`,"good");
 }
-if(!data.geminiConfigured){
+if(!data.geminiConfigured && !preserveOutput){
 log(out,"Add GEMINI_API_KEY in backend environment to enable AI summaries and chat reasoning.","warn");
 }
 }catch(e){
@@ -1605,17 +1822,12 @@ try{
 let data=await apiRequest("/admin/ai/run",{method:"POST",body:{target,team,selections}});
 vantaLastWorkflow=data.workflow||null;
 let w=data.workflow||{};
-log(out,`${data.botName||vantaBotName} completed ${String(w.team||team).toUpperCase()} workflow for ${w.target||target}.`,`good`);
-log(out,`Risk: ${w.risk?.level||"N/A"} (${w.risk?.score||0}/100)`,w.risk?.level==="LOW"?"good":(w.risk?.level==="MEDIUM"?"warn":"bad"));
-if(Array.isArray(w.results?.subdomains)) log(out,`Subdomains: ${w.results.subdomains.length}`);
-if(Array.isArray(w.results?.ports?.ports)) log(out,`Ports: ${w.results.ports.ports.join(", ")||"none"}`);
-if(Array.isArray(w.results?.tech) && w.results.tech.length) log(out,`Tech: ${w.results.tech.join(", ")}`);
-if(w.analysis) log(out,w.analysis,"");
+renderVantaWorkflow(w);
 appendVantaChat("assistant",`${data.botName||vantaBotName} completed workflow for ${w.target||target}.`, "good");
 if(w.risk?.level){
   speakText(`${data.botName||vantaBotName} completed analysis for ${w.target||target}. Risk level ${String(w.risk.level).toLowerCase()}.`);
 }
-refreshVantaStatus();
+refreshVantaStatus(true);
 }catch(e){
 log(out,e.message||"VANTA workflow failed","bad");
 }
@@ -1656,7 +1868,7 @@ if(data.data?.user){
 let u=data.data.user;
 appendVantaChat("assistant",`User ${u.username} | ${u.email} | ${u.role} | ${u.disabled?"disabled":"active"}`,"");
 }
-refreshVantaStatus();
+refreshVantaStatus(true);
 }catch(e){
 appendVantaChat("assistant",e.message||"VANTA chat failed","bad");
 }
@@ -3499,6 +3711,7 @@ addHistory("TECH-STACK",normalizeHost(input),"FAIL","network/CORS/API issue");
 
 async function bootstrap(){
 setAuthMode("login");
+applyFutureToolLabels();
 showModule("home");
 initOsintCategories();
 syncMobileSidebar();
