@@ -52,7 +52,7 @@ const oauthStates = new Map();
 const adminAiState = new Map();
 let mailTransport = null;
 let resendClient = null;
-const ADMIN_BOT_NAME = "AEGIS CORE";
+const ADMIN_BOT_NAME = "NEXUS SENTINEL";
 
 function resendEnabled() {
   return !!RESEND_API_KEY;
@@ -419,18 +419,20 @@ async function runAdminAiWorkflow({ target, team, selections }) {
   if (activeSelections.includes("leak")) results.leak = await collectAiLeak(host);
   const risk = buildAiRisk(results);
   const prompt = [
-    `You are ${ADMIN_BOT_NAME}, an admin-only AI copilot inside a security operations console.`,
+    `You are ${ADMIN_BOT_NAME}, an admin-only AI security analyst inside a modern security operations platform.`,
+    `Current server time: ${new Date().toISOString()}`,
     `Target: ${host}`,
     `Team mode: ${team}`,
     `Selections: ${activeSelections.join(", ")}`,
-    `Return concise markdown with: Summary, Key Findings, Risk, and Next Steps.`,
+    `Return structured markdown with: Executive Summary, Findings, Risk Score, Analyst Notes, and Next Actions.`,
+    `Be specific and useful. If information is missing, say what is missing instead of refusing.`,
     `Keep it focused on authorized security assessment and defensive interpretation.`,
     `Structured results JSON:`,
     JSON.stringify({ target: host, team, selections: activeSelections, results, risk }, null, 2)
   ].join("\n\n");
   let analysis = buildHeuristicAiSummary({ target: host, team, selections: activeSelections, results, risk });
   if (geminiEnabled()) {
-    analysis = await callGeminiText(prompt, `You are ${ADMIN_BOT_NAME}. Help an admin run blue-team and authorized red-team analysis over existing findings. Do not provide exploit steps. Provide concise, actionable analysis.`);
+    analysis = await callGeminiText(prompt, `You are ${ADMIN_BOT_NAME}. Help an admin run blue-team and authorized red-team analysis over existing findings. Do not provide exploit steps. Give clear, detailed, high-value analysis with practical next actions.`);
   }
   return { target: host, team, selections: activeSelections, results, risk, analysis };
 }
@@ -2014,6 +2016,7 @@ app.post("/api/admin/ai/chat", authRequired, adminRequired, asyncWrap(async (req
 
   const prompt = [
     `You are ${ADMIN_BOT_NAME}, an admin-only AI operator inside a security operations platform.`,
+    `Current server time: ${new Date().toISOString()}`,
     `Current counts: users=${counts.users}, logins=${counts.logins}, scans=${counts.scans}.`,
     lastRun ? `Latest workflow context: ${JSON.stringify({
       target: lastRun.target,
@@ -2023,10 +2026,10 @@ app.post("/api/admin/ai/chat", authRequired, adminRequired, asyncWrap(async (req
     })}` : "No saved workflow context yet.",
     context ? `Extra frontend context:\n${context}` : "",
     `User message: ${message}`,
-    `Reply in concise markdown. If the user asks for admin actions, tell them the exact supported command forms. Stay inside authorized security operations and do not provide exploit instructions.`
+    `Reply naturally and helpfully in markdown. You may answer simple platform questions directly. If the user asks for admin actions, tell them the exact supported command forms. Stay inside authorized security operations and do not provide exploit instructions.`
   ].filter(Boolean).join("\n\n");
 
-  const reply = await callGeminiText(prompt, `You are ${ADMIN_BOT_NAME}. Help the admin understand findings, prioritize next steps, and operate this console safely.`);
+  const reply = await callGeminiText(prompt, `You are ${ADMIN_BOT_NAME}. Help the admin understand findings, answer normal platform questions, prioritize next steps, and operate this console safely. You can use the provided current server time when relevant.`);
   res.json({ ok: true, botName: ADMIN_BOT_NAME, mode: "ai", reply });
 }));
 

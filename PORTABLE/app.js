@@ -23,7 +23,7 @@ let currentRole="user";
 let currentEmail="";
 let currentAuthProvider="";
 let currentPasswordSet=true;
-let vantaBotName="AEGIS CORE";
+let vantaBotName="NEXUS SENTINEL";
 let vantaLastWorkflow=null;
 let aegisDockOpen=false;
 let authMode="login";
@@ -257,7 +257,7 @@ redrecon:"🔥 One-Click Red Recon",
 rtoolkit:"🧰 Red Toolkit",
 account:"🔑 Account Security",
 history:"🕘 History",
-vanta:"🤖 Aegis Core AI",
+vanta:"🤖 Nexus Sentinel AI",
 admin:"👑 Admin Panel"
 };
 
@@ -377,6 +377,40 @@ function ensureAudio(){
 if(!audioCtx){
 const Ctx=window.AudioContext||window.webkitAudioContext;
 if(Ctx) audioCtx=new Ctx();
+}
+
+function initMatrixRain(){
+let canvas=document.getElementById("matrixRain");
+if(!canvas) return;
+let ctx=canvas.getContext("2d");
+if(!ctx) return;
+let cols=[];
+let fontSize=14;
+
+function resize(){
+  canvas.width=window.innerWidth;
+  canvas.height=window.innerHeight;
+  let count=Math.max(16,Math.floor(canvas.width/fontSize));
+  cols=new Array(count).fill(0).map(()=>Math.random()*canvas.height/fontSize);
+}
+
+function tick(){
+  ctx.fillStyle="rgba(2,7,14,0.10)";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.font=`${fontSize}px Share Tech Mono`;
+  cols.forEach((y,i)=>{
+    let x=i*fontSize;
+    let char=String(Math.random()>0.5?1:0);
+    ctx.fillStyle=activeTeam==="red" ? "rgba(255,90,120,0.32)" : "rgba(95,190,255,0.26)";
+    ctx.fillText(char,x,y*fontSize);
+    cols[i]=(y*fontSize>canvas.height && Math.random()>0.975)?0:y+1;
+  });
+  requestAnimationFrame(tick);
+}
+
+resize();
+window.addEventListener("resize",resize);
+requestAnimationFrame(tick);
 }
 if(audioCtx && audioCtx.state==="suspended") audioCtx.resume().catch(()=>{});
 }
@@ -1830,7 +1864,7 @@ if(!out || !meta) return;
 if(!preserveOutput) out.innerHTML="";
 try{
 let data=await apiRequest("/admin/ai/status");
-vantaBotName=data.botName||"AEGIS CORE";
+vantaBotName=data.botName||"NEXUS SENTINEL";
 meta.innerText=`${vantaBotName} | Gemini ${data.geminiConfigured?"READY":"NOT CONFIGURED"} | Model: ${data.model||"n/a"} | Users: ${data.counts?.users||0} | Logins: ${data.counts?.logins||0} | Scans: ${data.counts?.scans||0}`;
 if(data.lastRun && !preserveOutput){
 log(out,`Last workflow: ${data.lastRun.target} | ${String(data.lastRun.team||"blue").toUpperCase()} | Risk ${data.lastRun.risk?.level||"N/A"} (${data.lastRun.risk?.score||0}/100)`,"good");
@@ -1880,7 +1914,7 @@ let input=document.getElementById("vantaPrompt");
 let text=(input?.value||"").trim();
 let out=document.getElementById("vantaOutput");
 if(!text){
-if(out) log(out,"Enter a VANTA prompt first.","warn");
+if(out) log(out,"Enter a Nexus prompt first.","warn");
 return;
 }
 appendVantaChat("user",text);
@@ -3781,6 +3815,7 @@ addHistory("TECH-STACK",normalizeHost(input),"FAIL","network/CORS/API issue");
 async function bootstrap(){
 setAuthMode("login");
 applyFutureToolLabels();
+initMatrixRain();
 showModule("home");
 initOsintCategories();
 syncMobileSidebar();

@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<canvas id="matrixRain" class="matrixRain" aria-hidden="true"></canvas>
 
 <div id="authScreen" class="authScreen">
   <div class="authCard">
@@ -128,7 +129,7 @@
     <button data-module="account" onclick="showModule('account')">Account Security</button>
     <button data-module="history" class="blueOnly" onclick="showModule('history')">Scan History</button>
     <button data-module="history" class="redOnly" onclick="showModule('history')">History</button>
-    <button data-module="vanta" class="adminOnly" onclick="showModule('vanta')">Aegis Core AI</button>
+    <button data-module="vanta" class="adminOnly" onclick="showModule('vanta')">Nexus Sentinel AI</button>
     <button data-module="admin" class="adminOnly" onclick="showModule('admin')">Admin Panel</button>
   </div>
 
@@ -181,7 +182,7 @@
         <button class="homeCard blueOnly" onclick="showModule('threatmeter')">Threat Meter</button>
         <button class="homeCard blueOnly" onclick="showModule('history')">Scan History</button>
         <button class="homeCard redOnly" onclick="showModule('history')">History</button>
-        <button class="homeCard adminOnly" onclick="showModule('vanta')">Aegis Core AI</button>
+        <button class="homeCard adminOnly" onclick="showModule('vanta')">Nexus Sentinel AI</button>
       </div>
     </div>
 
@@ -628,41 +629,47 @@
     </div>
 
     <div id="vanta" class="module adminOnly">
-      <h3>Aegis Core AI</h3>
-      <div id="vantaMeta" class="clock">Admin-only Gemini copilot for workflow control and domain analysis.</div>
-      <div class="dorkGrid2" style="margin-top:12px;">
-        <div class="dorkField">
-          <label>Target Domain</label>
-          <input id="vantaTarget" placeholder="example.com *">
+      <h3>Nexus Sentinel AI</h3>
+      <div id="vantaMeta" class="clock">Admin AI workspace for domain analysis, platform control, and investigative chat.</div>
+      <div class="aiWorkspace">
+        <div class="aiControlCard">
+          <div class="dorkGrid2">
+            <div class="dorkField">
+              <label>Target Domain</label>
+              <input id="vantaTarget" placeholder="example.com *">
+            </div>
+            <div class="dorkField">
+              <label>Team Mode</label>
+              <select id="vantaTeam">
+                <option value="blue">Blue Team</option>
+                <option value="red">Red Team</option>
+              </select>
+            </div>
+          </div>
+          <label>Workflow Selection</label>
+          <div class="dorkChecks aiChecks" id="vantaChecks">
+            <label><input type="checkbox" value="dns" checked> DNS</label>
+            <label><input type="checkbox" value="whois" checked> WHOIS</label>
+            <label><input type="checkbox" value="ssl" checked> SSL</label>
+            <label><input type="checkbox" value="subdomains" checked> Subdomains</label>
+            <label><input type="checkbox" value="ports" checked> Ports</label>
+            <label><input type="checkbox" value="threat" checked> Threat Intel</label>
+            <label><input type="checkbox" value="tech" checked> Tech Stack</label>
+            <label><input type="checkbox" value="leak" checked> Leak Surface</label>
+          </div>
+          <div class="dorkActions">
+            <button onclick="refreshVantaStatus()">REFRESH STATUS</button>
+            <button onclick="runVantaWorkflow()">RUN ANALYSIS</button>
+          </div>
         </div>
-        <div class="dorkField">
-          <label>Team Mode</label>
-          <select id="vantaTeam">
-            <option value="blue">Blue Team</option>
-            <option value="red">Red Team</option>
-          </select>
+        <div class="aiChatCard">
+          <div class="aiPanelHeader">Nexus Chat</div>
+          <div id="vantaChat" class="terminal aiChatPanel"></div>
+          <textarea id="vantaPrompt" placeholder="Ask Nexus: analyze target, show users, db stats, compare findings, or explain results..."></textarea>
+          <button onclick="sendVantaChat()">SEND TO NEXUS</button>
         </div>
       </div>
-      <label>Workflow Selection</label>
-      <div class="dorkChecks" id="vantaChecks">
-        <label><input type="checkbox" value="dns" checked> DNS</label>
-        <label><input type="checkbox" value="whois" checked> WHOIS</label>
-        <label><input type="checkbox" value="ssl" checked> SSL</label>
-        <label><input type="checkbox" value="subdomains" checked> Subdomains</label>
-        <label><input type="checkbox" value="ports" checked> Ports</label>
-        <label><input type="checkbox" value="threat" checked> Threat Intel</label>
-        <label><input type="checkbox" value="tech" checked> Tech Stack</label>
-        <label><input type="checkbox" value="leak" checked> Leak Surface</label>
-      </div>
-      <div class="dorkActions">
-        <button onclick="refreshVantaStatus()">REFRESH STATUS</button>
-        <button onclick="runVantaWorkflow()">RUN VANTA</button>
-      </div>
-      <div id="vantaOutput" class="terminal"></div>
-      <h3>Aegis Chat</h3>
-      <div id="vantaChat" class="terminal"></div>
-      <textarea id="vantaPrompt" placeholder="Ask Aegis: show users, db stats, delete user alice, or analyze example.com ..."></textarea>
-      <button onclick="sendVantaChat()">SEND TO AEGIS</button>
+      <div id="vantaOutput" class="terminal aiInsightPanel"></div>
     </div>
 
     <div id="admin" class="module adminOnly">
@@ -690,13 +697,13 @@
 
   <button id="aegisFab" class="aegisFab adminOnly" onclick="toggleAegisDock()" hidden aria-label="Open Aegis assistant">
     <span class="aegisFabIcon">✦</span>
-    <span class="aegisFabText">Aegis</span>
+    <span class="aegisFabText">Nexus</span>
   </button>
 
   <div id="aegisDock" class="aegisDock adminOnly hidden" hidden>
     <div class="aegisDockHeader">
       <div class="aegisDockTitleWrap">
-        <div class="aegisDockTitle">Aegis Core</div>
+        <div class="aegisDockTitle">Nexus Sentinel</div>
         <div id="aegisDockMeta" class="aegisDockMeta">Admin AI assistant</div>
       </div>
       <div class="aegisDockHeaderActions">
@@ -706,7 +713,7 @@
     </div>
     <div id="aegisDockChat" class="aegisDockChat"></div>
     <div class="aegisDockComposer">
-      <textarea id="aegisDockPrompt" placeholder="Ask Aegis anything about users, scans, history, targets, or findings..."></textarea>
+      <textarea id="aegisDockPrompt" placeholder="Ask Nexus anything about users, scans, history, targets, or findings..."></textarea>
       <div class="aegisDockComposerBar">
         <button onclick="sendAegisDockChat()">Send</button>
       </div>
