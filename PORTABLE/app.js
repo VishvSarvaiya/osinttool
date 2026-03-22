@@ -254,6 +254,17 @@ let shouldOpen=typeof force==="boolean" ? force : tray.classList.contains("colla
 tray.classList.toggle("collapsed", !shouldOpen);
 }
 
+function syncNexusModulePills(){
+let wraps=document.querySelectorAll("#vantaChecks .nexusModulePill");
+wraps.forEach(wrap=>{
+  let input=wrap.querySelector("input[type='checkbox']");
+  let state=wrap.querySelector(".nexusModuleState");
+  let active=!!input?.checked;
+  wrap.classList.toggle("active", active);
+  if(state) state.innerText=active ? "On" : "Off";
+});
+}
+
 function applyFutureToolLabels(){
 const labels={
 home:"🏠 Home",
@@ -2015,6 +2026,12 @@ if(document.activeElement===prompt && e.key==="Enter" && !e.shiftKey){
 e.preventDefault();
 sendAegisDockChat();
 }
+});
+
+document.addEventListener("change",e=>{
+let input=e.target;
+if(!(input instanceof HTMLInputElement)) return;
+if(input.closest("#vantaChecks")) syncNexusModulePills();
 });
 
 function log(container,text,className){
@@ -3849,6 +3866,8 @@ async function bootstrap(){
 setAuthMode("login");
 applyFutureToolLabels();
 initMatrixRain();
+syncNexusModulePills();
+syncNexusIdentity();
 showModule("home");
 initOsintCategories();
 syncMobileSidebar();

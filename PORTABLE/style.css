@@ -2386,14 +2386,68 @@ gap:10px;
 .nexusTray .aiChecks label{
 display:flex;
 align-items:center;
-gap:8px;
-padding:12px 14px;
+justify-content:space-between;
+gap:12px;
+padding:14px 18px;
 border:1px solid rgba(255,255,255,0.06);
-border-radius:16px;
+border-radius:22px;
 background:rgba(255,255,255,0.025);
 font-family:"Segoe UI", "Inter", sans-serif;
 font-size:14px;
 color:#e8f3ff;
+cursor:pointer;
+transition:transform .18s ease, border-color .18s ease, background .18s ease, box-shadow .18s ease;
+}
+
+.nexusTray .aiChecks label:hover{
+transform:translateY(-1px);
+border-color:rgba(120,182,255,0.20);
+background:rgba(255,255,255,0.04);
+}
+
+.nexusModulePill input{
+position:absolute;
+opacity:0;
+pointer-events:none;
+}
+
+.nexusModuleState{
+display:inline-flex;
+align-items:center;
+justify-content:center;
+min-width:44px;
+padding:6px 10px;
+border-radius:999px;
+border:1px solid rgba(255,255,255,0.07);
+background:rgba(255,255,255,0.03);
+font-size:11px;
+font-weight:700;
+letter-spacing:.4px;
+text-transform:uppercase;
+color:rgba(197,219,245,0.82);
+}
+
+.nexusModuleTitle{
+font-size:15px;
+font-weight:600;
+color:#f2f8ff;
+text-align:right;
+}
+
+.nexusModulePill.active{
+border-color:rgba(105,179,255,0.32) !important;
+background:linear-gradient(180deg, rgba(87,165,255,0.12), rgba(87,165,255,0.05)) !important;
+box-shadow:0 10px 24px rgba(28,89,160,0.16);
+}
+
+.nexusModulePill.active .nexusModuleState{
+background:linear-gradient(180deg, #68b8ff, #4f87ff);
+border-color:rgba(118,191,255,0.55);
+color:#071321;
+}
+
+.nexusModulePill.active .nexusModuleTitle{
+color:#ffffff;
 }
 
 .nexusTray .dorkField label{
