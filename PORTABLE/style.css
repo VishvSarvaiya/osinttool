@@ -210,20 +210,20 @@ box-shadow:0 0 22px rgba(255,53,93,0.35);
 }
 
 .authCard{
-width:min(400px,100%);
-padding:18px;
-border:1px solid rgba(109,149,185,0.28);
-background:linear-gradient(180deg, rgba(6,14,24,0.96), rgba(4,10,18,0.98));
-box-shadow:0 18px 40px rgba(0,0,0,0.35);
+width:min(430px,100%);
+padding:22px;
+border:1px solid rgba(109,149,185,0.22);
+background:linear-gradient(180deg, rgba(6,14,24,0.94), rgba(4,10,18,0.98));
+box-shadow:0 18px 60px rgba(0,0,0,0.42);
 animation:moduleIn .35s ease;
-border-radius:16px;
+border-radius:22px;
 }
 
 .authCard h1{
 font-family:"Orbitron", monospace;
-letter-spacing:.7px;
-font-size:18px;
-margin:0 0 6px;
+letter-spacing:.9px;
+font-size:24px;
+margin:0 0 8px;
 text-shadow:none;
 }
 
@@ -251,14 +251,65 @@ letter-spacing:.4px;
 text-transform:uppercase;
 }
 
+.authBadgeSoft{
+opacity:.82;
+}
+
+.authHeroIcon{
+width:84px;
+height:84px;
+margin:2px auto 14px;
+position:relative;
+display:flex;
+align-items:center;
+justify-content:center;
+}
+
+.authHeroRing{
+position:absolute;
+inset:0;
+border-radius:50%;
+border:1px solid rgba(95,168,255,0.26);
+background:
+radial-gradient(circle at 50% 50%, rgba(95,168,255,0.20), rgba(95,168,255,0.04) 62%, transparent 72%);
+box-shadow:0 0 24px rgba(95,168,255,0.16), inset 0 0 28px rgba(95,168,255,0.08);
+}
+
+.authHeroCore{
+position:relative;
+z-index:1;
+width:52px;
+height:52px;
+display:flex;
+align-items:center;
+justify-content:center;
+border-radius:16px;
+font-family:"Orbitron", monospace;
+font-size:28px;
+font-weight:700;
+color:#eff8ff;
+background:linear-gradient(180deg, rgba(95,168,255,0.34), rgba(31,80,148,0.34));
+border:1px solid rgba(95,168,255,0.28);
+}
+
 .authTrustText{
-margin:-2px 0 10px;
-padding:8px 10px;
-border:1px solid rgba(109,149,185,0.18);
-background:rgba(10,22,36,0.62);
+margin:0 0 12px;
+padding:10px 12px;
+border:1px solid rgba(109,149,185,0.16);
+background:rgba(10,22,36,0.46);
 color:#d7ebfb;
 font-size:11px;
 line-height:1.35;
+display:flex;
+gap:10px;
+flex-wrap:wrap;
+border-radius:14px;
+}
+
+.trustItem{
+display:inline-flex;
+align-items:center;
+gap:6px;
 }
 
 #vantaChat{
@@ -303,7 +354,33 @@ background:linear-gradient(180deg, #13263c, #0d1e31);
 width:100%;
 margin-right:0;
 margin-bottom:8px;
-border-radius:10px;
+border-radius:14px;
+}
+
+.authPassWrap{
+position:relative;
+margin-bottom:8px;
+}
+
+.authPassWrap input{
+margin-bottom:0;
+padding-right:50px;
+}
+
+.passToggle{
+position:absolute;
+right:8px;
+top:50%;
+transform:translateY(-50%);
+width:34px !important;
+height:34px;
+padding:0 !important;
+margin:0 !important;
+border-radius:10px !important;
+border:1px solid rgba(109,149,185,0.18) !important;
+background:rgba(255,255,255,0.04) !important;
+box-shadow:none !important;
+font-size:14px;
 }
 
 .oauthRow{
@@ -316,7 +393,7 @@ margin-bottom:8px;
 .oauthBtn{
 width:100%;
 margin-top:0;
-padding:10px 12px;
+padding:12px 14px;
 border:1px solid rgba(109,149,185,0.22);
 font-family:"Share Tech Mono", monospace;
 font-size:13px;
@@ -346,7 +423,7 @@ color:#14202e;
 
 .oauthBtn:hover{
 border-color:#5fa8ff;
-box-shadow:0 0 10px rgba(95,168,255,0.18);
+box-shadow:0 8px 24px rgba(95,168,255,0.12);
 }
 
 .oauthIcon{
@@ -397,8 +474,9 @@ color:#ffd0a6;
 .oauthHint{
 font-size:10px;
 color:var(--muted);
-margin:0 0 8px;
+margin:2px 0 10px;
 line-height:1.4;
+min-height:14px;
 }
 
 .authDivider{
@@ -427,17 +505,17 @@ padding:0 10px;
 .authCard button{
 width:100%;
 margin-top:4px;
-padding:10px 12px;
+padding:12px 14px;
 }
 
 #authSubmit{
 border:1px solid #5fa8ff;
-background:linear-gradient(180deg,#5fa8ff,#3f89de);
-color:#071321;
+background:linear-gradient(180deg,#67b2ff,#3f89de);
+color:#061321;
 font-family:"Orbitron", monospace;
 font-size:12px;
-border-radius:10px;
-box-shadow:none;
+border-radius:14px;
+box-shadow:0 12px 26px rgba(63,137,222,0.22);
 }
 
 #authSubmit:hover{

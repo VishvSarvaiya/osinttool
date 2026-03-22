@@ -52,7 +52,7 @@ const oauthStates = new Map();
 const adminAiState = new Map();
 let mailTransport = null;
 let resendClient = null;
-const ADMIN_BOT_NAME = "VANTA PRIME";
+const ADMIN_BOT_NAME = "AEGIS CORE";
 
 function resendEnabled() {
   return !!RESEND_API_KEY;

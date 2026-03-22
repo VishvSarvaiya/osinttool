@@ -14,11 +14,20 @@
 <div id="authScreen" class="authScreen">
   <div class="authCard">
     <div class="authBadgeRow">
-      <span class="authBadge">Secure Sign In</span>
+      <span class="authBadge">Shield Access</span>
+      <span class="authBadge authBadgeSoft">Encrypted</span>
     </div>
-    <h1>Sign in</h1>
-    <p>Use your account to continue</p>
-    <div class="authTrustText">Secure access to our OSINT workflow suite for reconnaissance, intelligence, monitoring, and reporting.</div>
+    <div class="authHeroIcon" aria-hidden="true">
+      <span class="authHeroRing"></span>
+      <span class="authHeroCore">V</span>
+    </div>
+    <h1>Vault Login</h1>
+    <p>Verified access for your security workspace</p>
+    <div class="authTrustText">
+      <span class="trustItem">🛡 Secure session</span>
+      <span class="trustItem">🔐 Protected sign-in</span>
+      <span class="trustItem">⚡ Fast access</span>
+    </div>
     <div class="authTabs">
       <button id="loginTab" class="authTab active" onclick="setAuthMode('login')">SIGN IN</button>
       <button id="registerTab" class="authTab" onclick="setAuthMode('register')">REGISTER</button>
@@ -50,8 +59,14 @@
     <div class="authDivider"><span>or continue with email</span></div>
     <input id="authUser" placeholder="Username or Email *">
     <input id="authEmail" class="registerOnly" hidden placeholder="Email *">
-    <input id="authPass" type="password" placeholder="Password *">
-    <input id="authPass2" class="registerOnly" hidden type="password" placeholder="Confirm Password *">
+    <div class="authPassWrap">
+      <input id="authPass" type="password" placeholder="Password *">
+      <button type="button" class="passToggle" onclick="toggleAuthPassword('authPass', this)">👁</button>
+    </div>
+    <div class="authPassWrap registerOnly" id="authPass2Wrap" hidden>
+      <input id="authPass2" type="password" placeholder="Confirm Password *">
+      <button type="button" class="passToggle" onclick="toggleAuthPassword('authPass2', this)">👁</button>
+    </div>
     <button id="authSubmit" onclick="submitAuth()">SIGN IN</button>
     <div id="authStatus" class="authStatus"></div>
   </div>
@@ -113,7 +128,7 @@
     <button data-module="account" onclick="showModule('account')">Account Security</button>
     <button data-module="history" class="blueOnly" onclick="showModule('history')">Scan History</button>
     <button data-module="history" class="redOnly" onclick="showModule('history')">History</button>
-    <button data-module="vanta" class="adminOnly" onclick="showModule('vanta')">VANTA PRIME AI</button>
+    <button data-module="vanta" class="adminOnly" onclick="showModule('vanta')">Aegis Core AI</button>
     <button data-module="admin" class="adminOnly" onclick="showModule('admin')">Admin Panel</button>
   </div>
 
@@ -166,7 +181,7 @@
         <button class="homeCard blueOnly" onclick="showModule('threatmeter')">Threat Meter</button>
         <button class="homeCard blueOnly" onclick="showModule('history')">Scan History</button>
         <button class="homeCard redOnly" onclick="showModule('history')">History</button>
-        <button class="homeCard adminOnly" onclick="showModule('vanta')">VANTA PRIME AI</button>
+        <button class="homeCard adminOnly" onclick="showModule('vanta')">Aegis Core AI</button>
       </div>
     </div>
 
@@ -613,8 +628,8 @@
     </div>
 
     <div id="vanta" class="module adminOnly">
-      <h3>VANTA PRIME AI</h3>
-      <div id="vantaMeta" class="clock">Admin-only Gemini copilot for domain workflows and console operations.</div>
+      <h3>Aegis Core AI</h3>
+      <div id="vantaMeta" class="clock">Admin-only Gemini copilot for workflow control and domain analysis.</div>
       <div class="dorkGrid2" style="margin-top:12px;">
         <div class="dorkField">
           <label>Target Domain</label>
@@ -644,10 +659,10 @@
         <button onclick="runVantaWorkflow()">RUN VANTA</button>
       </div>
       <div id="vantaOutput" class="terminal"></div>
-      <h3>VANTA Chat</h3>
+      <h3>Aegis Chat</h3>
       <div id="vantaChat" class="terminal"></div>
-      <textarea id="vantaPrompt" placeholder="Ask VANTA PRIME: show users, db stats, delete user alice, or analyze example.com ..."></textarea>
-      <button onclick="sendVantaChat()">SEND TO VANTA</button>
+      <textarea id="vantaPrompt" placeholder="Ask Aegis: show users, db stats, delete user alice, or analyze example.com ..."></textarea>
+      <button onclick="sendVantaChat()">SEND TO AEGIS</button>
     </div>
 
     <div id="admin" class="module adminOnly">

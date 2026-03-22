@@ -23,7 +23,7 @@ let currentRole="user";
 let currentEmail="";
 let currentAuthProvider="";
 let currentPasswordSet=true;
-let vantaBotName="VANTA PRIME";
+let vantaBotName="AEGIS CORE";
 let vantaLastWorkflow=null;
 let authMode="login";
 let backendReady=false;
@@ -256,7 +256,7 @@ redrecon:"🔥 One-Click Red Recon",
 rtoolkit:"🧰 Red Toolkit",
 account:"🔑 Account Security",
 history:"🕘 History",
-vanta:"🤖 VANTA PRIME AI",
+vanta:"🤖 Aegis Core AI",
 admin:"👑 Admin Panel"
 };
 
@@ -305,6 +305,14 @@ if(status){
 status.classList.remove("bad");
 if(!status.dataset.keep) status.innerText="";
 }
+}
+
+function toggleAuthPassword(inputId,btn){
+let input=document.getElementById(inputId);
+if(!input) return;
+let show=input.type==="password";
+input.type=show?"text":"password";
+if(btn) btn.innerText=show?"🙈":"👁";
 }
 
 function getGuideSteps(){
@@ -406,7 +414,6 @@ const btn=document.getElementById("soundBtn");
 if(btn) btn.innerText=soundEnabled?"SOUND ON":"SOUND OFF";
 if(soundEnabled){
   sfx("ok");
-  if(currentUser===AUTH_USER && currentRole==="admin") speakText("Voice channel online, boss.");
 }else{
   stopSpeech();
 }
@@ -1180,7 +1187,7 @@ setAuthState(true);
 applyTeam(r.team||"blue");
 updateCurrentUserLabel();
 if(currentUser===AUTH_USER && currentRole==="admin"){
-  speakText(`Welcome back boss. ${vantaBotName} command console is ready.`,true);
+  speakText("Welcome back boss. Command console is ready.",true);
 }
 })
 .catch(err=>{
@@ -1203,7 +1210,7 @@ let savedTeam=localStorage.getItem(TEAM_KEY+"_"+currentUser)||"blue";
 applyTeam(savedTeam);
 updateCurrentUserLabel();
 if(currentUser===AUTH_USER && currentRole==="admin"){
-  speakText(`Welcome back boss. Local command console is ready.`,true);
+  speakText("Welcome back boss. Command console is ready.",true);
 }
 return;
 }
@@ -1786,7 +1793,7 @@ if(!out || !meta) return;
 if(!preserveOutput) out.innerHTML="";
 try{
 let data=await apiRequest("/admin/ai/status");
-vantaBotName=data.botName||"VANTA PRIME";
+vantaBotName=data.botName||"AEGIS CORE";
 meta.innerText=`${vantaBotName} | Gemini ${data.geminiConfigured?"READY":"NOT CONFIGURED"} | Model: ${data.model||"n/a"} | Users: ${data.counts?.users||0} | Logins: ${data.counts?.logins||0} | Scans: ${data.counts?.scans||0}`;
 if(data.lastRun && !preserveOutput){
 log(out,`Last workflow: ${data.lastRun.target} | ${String(data.lastRun.team||"blue").toUpperCase()} | Risk ${data.lastRun.risk?.level||"N/A"} (${data.lastRun.risk?.score||0}/100)`,"good");
@@ -1824,9 +1831,6 @@ vantaLastWorkflow=data.workflow||null;
 let w=data.workflow||{};
 renderVantaWorkflow(w);
 appendVantaChat("assistant",`${data.botName||vantaBotName} completed workflow for ${w.target||target}.`, "good");
-if(w.risk?.level){
-  speakText(`${data.botName||vantaBotName} completed analysis for ${w.target||target}. Risk level ${String(w.risk.level).toLowerCase()}.`);
-}
 refreshVantaStatus(true);
 }catch(e){
 log(out,e.message||"VANTA workflow failed","bad");
@@ -1854,7 +1858,6 @@ selections:vantaLastWorkflow.selections
 let data=await apiRequest("/admin/ai/chat",{method:"POST",body:{message:text,context}});
 if(data.workflow) vantaLastWorkflow=data.workflow;
 appendVantaChat("assistant",data.reply||`${data.botName||vantaBotName} responded.`,data.mode==="command"?"good":"");
-if(data.reply) speakText(String(data.reply).slice(0,220));
 if(data.data?.users){
 appendVantaChat("assistant",`Users: ${data.data.users.map(u=>`${u.username}${u.disabled?'(disabled)':''}`).join(", ")}`,"");
 }
@@ -1878,6 +1881,15 @@ document.addEventListener("keydown",e=>{
 let authScreen=document.getElementById("authScreen");
 if(e.key==="Enter" && authScreen && !authScreen.classList.contains("hidden")){
 submitAuth();
+}
+});
+
+document.addEventListener("keydown",e=>{
+let prompt=document.getElementById("vantaPrompt");
+if(!prompt) return;
+if(document.activeElement===prompt && e.key==="Enter" && !e.shiftKey){
+e.preventDefault();
+sendVantaChat();
 }
 });
 
@@ -3754,7 +3766,7 @@ setAuthState(true);
 applyTeam(me.team||"blue");
 updateCurrentUserLabel();
 if(currentUser===AUTH_USER && currentRole==="admin"){
-  setTimeout(()=>speakText(`Welcome back boss. ${vantaBotName} is standing by.`,true),250);
+  setTimeout(()=>speakText("Welcome back boss. Command console is ready.",true),250);
 }
 openFirstTimeGuide(false);
 return;
@@ -3778,3 +3790,4 @@ if(localAuthed) openFirstTimeGuide(false);
 }
 
 bootstrap();
+
