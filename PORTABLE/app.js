@@ -25,6 +25,7 @@ let currentAuthProvider="";
 let currentPasswordSet=true;
 let vantaBotName="AEGIS CORE";
 let vantaLastWorkflow=null;
+let aegisDockOpen=false;
 let authMode="login";
 let backendReady=false;
 let apiToken=localStorage.getItem(API_TOKEN_KEY)||"";
@@ -1017,6 +1018,7 @@ let isAdmin=backendReady ? (currentUser===AUTH_USER && currentRole==="admin") : 
 document.querySelectorAll(".adminOnly").forEach(el=>{
 el.hidden=!isAdmin;
 });
+syncAegisDockVisibility();
 
 let active=document.querySelector(".module.active");
 if(active && active.hidden) showModule("home");
@@ -1612,13 +1614,48 @@ window.open(base+r.url,"_blank");
 }
 
 function appendVantaChat(role,text,className){
-let box=document.getElementById("vantaChat");
+["vantaChat","aegisDockChat"].forEach(id=>{
+let box=document.getElementById(id);
 if(!box) return;
-let div=document.createElement("div");
-div.className=className||"";
-div.innerText=(role==="user"?"YOU":"VANTA")+": "+text;
-box.appendChild(div);
+let wrap=document.createElement("div");
+wrap.className=`aiMsg ${role==="user"?"user":"assistant"} ${className||""}`.trim();
+let bubble=document.createElement("div");
+bubble.className="aiBubble";
+bubble.innerText=text;
+wrap.appendChild(bubble);
+box.appendChild(wrap);
 box.scrollTop=box.scrollHeight;
+});
+}
+
+function syncAegisDockContext(){
+let meta=document.getElementById("aegisDockMeta");
+if(!meta) return;
+let active=document.querySelector(".module.active");
+let target=(document.getElementById("vantaTarget")?.value||"").trim();
+let parts=[`Mode: ${(activeTeam||"blue").toUpperCase()}`,`View: ${active?.id||"home"}`];
+if(target) parts.push(`Target: ${target}`);
+meta.innerText=parts.join(" | ");
+}
+
+function syncAegisDockVisibility(){
+let isAdmin=currentUser===AUTH_USER && currentRole==="admin";
+let fab=document.getElementById("aegisFab");
+let dock=document.getElementById("aegisDock");
+if(fab) fab.hidden=!isAdmin;
+if(dock){
+  let show=isAdmin && aegisDockOpen;
+  dock.hidden=!show;
+  dock.classList.toggle("hidden",!show);
+}
+if(isAdmin) syncAegisDockContext();
+}
+
+function toggleAegisDock(force){
+if(!(currentUser===AUTH_USER && currentRole==="admin")) return;
+aegisDockOpen=typeof force==="boolean" ? force : !aegisDockOpen;
+syncAegisDockVisibility();
+if(aegisDockOpen) document.getElementById("aegisDockPrompt")?.focus();
 }
 
 function vantaLine(out,text,className){
@@ -1877,6 +1914,17 @@ appendVantaChat("assistant",e.message||"VANTA chat failed","bad");
 }
 }
 
+async function sendAegisDockChat(){
+if(!ensureAdmin()) return;
+let input=document.getElementById("aegisDockPrompt");
+let text=(input?.value||"").trim();
+if(!text) return;
+if(input) input.value="";
+document.getElementById("vantaPrompt").value=text;
+await sendVantaChat();
+syncAegisDockContext();
+}
+
 document.addEventListener("keydown",e=>{
 let authScreen=document.getElementById("authScreen");
 if(e.key==="Enter" && authScreen && !authScreen.classList.contains("hidden")){
@@ -1890,6 +1938,15 @@ if(!prompt) return;
 if(document.activeElement===prompt && e.key==="Enter" && !e.shiftKey){
 e.preventDefault();
 sendVantaChat();
+}
+});
+
+document.addEventListener("keydown",e=>{
+let prompt=document.getElementById("aegisDockPrompt");
+if(!prompt) return;
+if(document.activeElement===prompt && e.key==="Enter" && !e.shiftKey){
+e.preventDefault();
+sendAegisDockChat();
 }
 });
 

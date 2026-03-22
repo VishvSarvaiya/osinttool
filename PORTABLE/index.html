@@ -687,6 +687,31 @@
     <button class="mobileQuickBtn" onclick="toggleSidebar()" aria-label="Open Menu">&#9776;</button>
     <button class="mobileQuickBtn" onclick="showModule('home')" aria-label="Go Home">HOME</button>
   </div>
+
+  <button id="aegisFab" class="aegisFab adminOnly" onclick="toggleAegisDock()" hidden aria-label="Open Aegis assistant">
+    <span class="aegisFabIcon">✦</span>
+    <span class="aegisFabText">Aegis</span>
+  </button>
+
+  <div id="aegisDock" class="aegisDock adminOnly hidden" hidden>
+    <div class="aegisDockHeader">
+      <div class="aegisDockTitleWrap">
+        <div class="aegisDockTitle">Aegis Core</div>
+        <div id="aegisDockMeta" class="aegisDockMeta">Admin AI assistant</div>
+      </div>
+      <div class="aegisDockHeaderActions">
+        <button class="aegisDockAction" onclick="showModule('vanta'); toggleAegisDock(false)">Workspace</button>
+        <button class="aegisDockAction" onclick="toggleAegisDock(false)">Close</button>
+      </div>
+    </div>
+    <div id="aegisDockChat" class="aegisDockChat"></div>
+    <div class="aegisDockComposer">
+      <textarea id="aegisDockPrompt" placeholder="Ask Aegis anything about users, scans, history, targets, or findings..."></textarea>
+      <div class="aegisDockComposerBar">
+        <button onclick="sendAegisDockChat()">Send</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div id="guideOverlay" class="guideOverlay hidden">
