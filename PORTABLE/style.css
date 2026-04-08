@@ -2776,6 +2776,124 @@ font-size:12px;
 color:rgba(205,223,242,0.62);
 }
 
+.toolSummary{
+display:grid;
+grid-template-columns:repeat(auto-fit,minmax(170px,1fr));
+gap:12px;
+margin:14px 0 6px;
+}
+
+.toolSummaryCard{
+padding:14px 16px;
+border-radius:16px;
+border:1px solid rgba(255,255,255,0.08);
+background:rgba(255,255,255,0.035);
+box-shadow:0 12px 26px rgba(0,0,0,0.14);
+}
+
+.toolSummaryCard strong{
+display:block;
+margin-top:7px;
+font-size:15px;
+line-height:1.35;
+color:#f2f8ff;
+}
+
+.toolSummaryLabel{
+display:block;
+font-size:11px;
+letter-spacing:.14em;
+text-transform:uppercase;
+color:rgba(208,226,244,0.68);
+}
+
+.toolSummaryCard.safe{
+border-color:rgba(66,215,125,0.24);
+background:linear-gradient(180deg, rgba(66,215,125,0.08), rgba(255,255,255,0.03));
+}
+
+.toolSummaryCard.warn{
+border-color:rgba(255,216,77,0.24);
+background:linear-gradient(180deg, rgba(255,216,77,0.08), rgba(255,255,255,0.03));
+}
+
+.toolSummaryCard.bad{
+border-color:rgba(255,77,106,0.24);
+background:linear-gradient(180deg, rgba(255,77,106,0.08), rgba(255,255,255,0.03));
+}
+
+.toolSummaryCard.info{
+border-color:rgba(103,183,255,0.24);
+background:linear-gradient(180deg, rgba(103,183,255,0.08), rgba(255,255,255,0.03));
+}
+
+.projectRow{
+display:flex;
+justify-content:space-between;
+align-items:flex-start;
+gap:16px;
+padding:16px 18px;
+border-radius:18px;
+border:1px solid rgba(255,255,255,0.08);
+background:rgba(255,255,255,0.03);
+box-shadow:0 12px 24px rgba(0,0,0,0.14);
+}
+
+.projectRow + .projectRow{
+margin-top:12px;
+}
+
+.projectMain{
+flex:1;
+min-width:0;
+}
+
+.projectName{
+font-size:15px;
+font-weight:700;
+color:#f2f8ff;
+}
+
+.projectMeta{
+margin-top:6px;
+font-size:12px;
+color:rgba(205,223,242,0.68);
+}
+
+.projectNotes{
+margin-top:10px;
+font-size:13px;
+line-height:1.5;
+color:#d6e7f7;
+}
+
+.projectActions{
+display:flex;
+gap:10px;
+flex-wrap:wrap;
+}
+
+.projectActions button{
+width:auto !important;
+padding:10px 14px !important;
+border-radius:14px !important;
+box-shadow:none !important;
+}
+
+.projectActiveTag{
+display:inline-flex;
+align-items:center;
+margin-left:8px;
+padding:3px 9px;
+border-radius:999px;
+background:rgba(66,215,125,0.14);
+border:1px solid rgba(66,215,125,0.26);
+font-size:10px;
+letter-spacing:.12em;
+color:#91f0b4;
+vertical-align:middle;
+}
+
 button,
 .sidebar button,
 .homeCard,
@@ -2845,6 +2963,22 @@ body[data-theme="light"] .homeHero p{
 color:#4b6987 !important;
 }
 
+body[data-theme="light"] .toolSummaryCard,
+body[data-theme="light"] .projectRow{
+background:rgba(255,255,255,0.92) !important;
+border-color:rgba(14,34,56,0.10) !important;
+}
+
+body[data-theme="light"] .toolSummaryCard strong,
+body[data-theme="light"] .projectName{
+color:#11263d !important;
+}
+
+body[data-theme="light"] .toolSummaryLabel,
+body[data-theme="light"] .projectMeta{
+color:#5c7590 !important;
+}
+
 @media (max-width: 900px){
   .aegisFab{
     right:14px;
@@ -2905,6 +3039,18 @@ color:#4b6987 !important;
   .homeHero,
   .projectComposer{
     grid-template-columns:1fr;
+  }
+
+  .projectRow{
+    flex-direction:column;
+  }
+
+  .projectActions{
+    width:100%;
+  }
+
+  .toolSummary{
+    grid-template-columns:1fr 1fr;
   }
 
   .toolHero{

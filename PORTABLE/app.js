@@ -30,6 +30,7 @@ const SOUND_KEY="osint_sound_enabled";
 const GUIDE_KEY="osint_first_time_guide_seen_v1";
 const THEME_KEY="osint_theme_mode";
 const PROJECTS_KEY="osint_projects_v1";
+const ACTIVE_PROJECT_KEY="osint_active_project_v1";
 const REQUIRE_BACKEND=true;
 let activeTeam="blue";
 let currentUser=null;
@@ -421,6 +422,33 @@ function saveProjects(list){
 localStorage.setItem(PROJECTS_KEY,JSON.stringify(Array.isArray(list)?list:[]));
 }
 
+function getActiveProjectName(){
+return localStorage.getItem(ACTIVE_PROJECT_KEY)||"";
+}
+
+function setActiveProject(name){
+let clean=String(name||"").trim();
+if(clean) localStorage.setItem(ACTIVE_PROJECT_KEY,clean);
+else localStorage.removeItem(ACTIVE_PROJECT_KEY);
+let list=getProjects();
+let project=list.find(x=>String(x.name).trim()===clean);
+if(project) applyProjectToInputs(project);
+updateHomeOverview();
+}
+
+function applyProjectToInputs(project){
+if(!project) return;
+let target=String(project.target||"").trim();
+[
+  "domainInput","dnsInput","sslInput","surfaceInput","aiThreatInput","autoReconInput","redReconInput",
+  "stackInput","metaInput","reconInput","webVulnInput","leakInput","ipInput","portInput","nmapInput",
+  "vantaTarget","reportTargetInput"
+].forEach(id=>{
+  let el=document.getElementById(id);
+  if(el && !String(el.value||"").trim()) el.value=target;
+});
+}
+
 function clearProjectForm(){
 ["projectNameInput","projectTargetInput","projectNotesInput"].forEach(id=>{
   let el=document.getElementById(id);
@@ -435,13 +463,16 @@ let out=document.getElementById("projectsOutput");
 if(!out) return;
 out.innerHTML="";
 let list=getProjects();
+ let active=getActiveProjectName();
 if(!list.length){
 log(out,"No projects yet. Save a target to organize scans by client or domain.","warn");
 return;
 }
 list.forEach((item,idx)=>{
-  log(out,(idx+1)+". "+item.name+" | "+item.target+" | "+String(item.team||"blue").toUpperCase(),"good");
-  if(item.notes) log(out,"  "+item.notes);
+  let row=document.createElement("div");
+  row.className="projectRow";
+  row.innerHTML="<div class='projectMain'><div class='projectName'>"+(idx+1)+". "+item.name+(active===item.name?" <span class='projectActiveTag'>ACTIVE</span>":"")+"</div><div class='projectMeta'>"+item.target+" | "+String(item.team||"blue").toUpperCase()+(item.updatedAt?" | "+item.updatedAt:"")+"</div>"+(item.notes?"<div class='projectNotes'>"+item.notes+"</div>":"")+"</div><div class='projectActions'><button onclick=\"setActiveProject('"+item.name.replace(/'/g,"&#39;")+"')\">Use</button><button onclick=\"removeProject('"+item.name.replace(/'/g,"&#39;")+"')\">Delete</button></div>";
+  out.appendChild(row);
 });
 }
 
@@ -460,6 +491,15 @@ let list=getProjects().filter(x=>String(x.name).toLowerCase()!==name.toLowerCase
 list.unshift({name,target,notes,team,updatedAt:new Date().toLocaleString()});
 saveProjects(list.slice(0,50));
 if(out) log(out,"Project saved for "+target,"good");
+setActiveProject(name);
+renderProjects();
+}
+
+function removeProject(name){
+let clean=String(name||"").trim();
+let list=getProjects().filter(x=>String(x.name).trim()!==clean);
+saveProjects(list);
+if(getActiveProjectName()===clean) setActiveProject("");
 renderProjects();
 }
 
@@ -556,6 +596,26 @@ if(format==="copy"){
   navigator.clipboard.writeText(text).catch(()=>{});
   return;
 }
+
+function setToolSummary(moduleId,items){
+let box=document.querySelector(`#${moduleId} .toolSummary`);
+if(!box) return;
+if(!Array.isArray(items) || !items.length){
+  box.innerHTML="";
+  box.hidden=true;
+  return;
+}
+box.hidden=false;
+box.innerHTML=items.map(item=>{
+  let tone=item.tone||"info";
+  return `<div class="toolSummaryCard ${tone}"><span class="toolSummaryLabel">${item.label}</span><strong>${item.value}</strong></div>`;
+}).join("");
+}
+
+function setToolError(moduleId,message){
+let out=document.getElementById(TOOL_UI_CONFIG[moduleId]?.outputId||"");
+if(out) log(out,message||"Scan failed.","bad");
+}
 let blob;
 let filename=moduleId+"-result";
 if(format==="json"){
@@ -585,6 +645,10 @@ if(title){
   hero.className="toolHero toolHero-"+(cfg.accent||"info");
   hero.innerHTML="<div class='toolHeroText'><div class='toolHeroEyebrow'>"+cfg.title+"</div><p>"+cfg.description+"</p></div><div class='toolRunState' data-module-state='"+moduleId+"'><span class='toolRunDot'></span><span class='toolRunText'>Ready</span><div class='toolRunBar'><span></span></div></div>";
   title.insertAdjacentElement("afterend",hero);
+  let summary=document.createElement("div");
+  summary.className="toolSummary";
+  summary.hidden=true;
+  hero.insertAdjacentElement("afterend",summary);
 }
 let output=document.getElementById(cfg.outputId);
 if(output){
@@ -653,7 +717,7 @@ Object.keys(TOOL_RUNNERS).forEach(name=>{
       return result;
     }catch(e){
       let out=document.getElementById(TOOL_UI_CONFIG[moduleId]?.outputId||"");
-      if(out && !out.innerText.trim()) log(out,e.message||"Scan failed.","bad");
+      if(out && !out.innerText.trim()) setToolError(moduleId,e.message||"Scan failed.");
       setToolRunState(moduleId,"error","Failed");
       throw e;
     }finally{
@@ -1066,6 +1130,8 @@ let backend=document.getElementById("homeBackendState");
 if(backend) backend.innerText=backendReady?"Connected":"Offline";
 let team=document.getElementById("homeTeamState");
 if(team) team.innerText=activeTeam==="red"?"Red Team":"Blue Team";
+let currentProject=document.getElementById("currentProjectLabel");
+if(currentProject) currentProject.innerText=getActiveProjectName() ? ("Project: "+getActiveProjectName()) : "";
 }
 
 function showModule(id){
@@ -1098,7 +1164,10 @@ if(id==="admin") refreshAdminPanel();
 if(id==="vanta") refreshVantaStatus();
 if(id==="osintdir") renderOsintDirectory();
 if(id==="projects") renderProjects();
-if(TOOL_UI_CONFIG[id]) renderToolMiniHistory(id);
+if(TOOL_UI_CONFIG[id]){
+ensureToolChrome(id);
+renderToolMiniHistory(id);
+}
 if(id==="intel"){
 refreshThreatIntelFeeds(true);
 if(lastIntelAnalysis.indicator) renderIntelFeedbackSummary(lastIntelAnalysis.indicator);
@@ -2448,6 +2517,7 @@ async function scanIP(){
 let input=document.getElementById("ipInput").value.trim();
 let out=document.getElementById("ipOutput");
 out.innerHTML="";
+setToolSummary("ipintel",[]);
 
 if(!input){
 log(out,"Enter IP or website first.","warn");
@@ -2461,6 +2531,7 @@ let d=await fetchJsonWithFallback("https://ipwho.is/"+encodeURIComponent(ip));
 if(d.success===false){
 log(out,"Lookup failed.","bad");
 addHistory("IP",input,"FAIL","ipwho.is returned error");
+setToolError("ipintel","IP lookup failed. The provider returned an error for this target.");
 return;
 }
 log(out,"IP: "+(d.ip||ip),"good");
@@ -2475,10 +2546,17 @@ addHistory("THREAT-INTEL",String(d.ip||ip),"WARN","listed="+tiHits.join("|"));
 }else{
 log(out,"Threat Intel: no hit for "+(d.ip||ip),"good");
 }
+setToolSummary("ipintel",[
+{label:"Target IP",value:(d.ip||ip),tone:"info"},
+{label:"Location",value:[d.city,d.country].filter(Boolean).join(", ")||"Unknown",tone:"safe"},
+{label:"ISP",value:(d.connection?.isp||"Unknown ISP"),tone:"info"},
+{label:"Threat Feed",value:tiHits.length?("Listed in "+tiHits.length+" feed(s)"):"No hit",tone:tiHits.length?"bad":"safe"}
+]);
 addHistory("IP",input,"OK",(d.country||"Unknown")+" / "+(d.connection?.isp||"Unknown ISP"));
 }catch(e){
 log(out,"IP scan failed.","bad");
 addHistory("IP",input,"FAIL","network/CORS/API issue");
+setToolError("ipintel","IP scan failed. The target may be unreachable or the provider blocked the request.");
 }
 }
 
@@ -2486,6 +2564,7 @@ async function scanPorts(){
 let input=document.getElementById("portInput").value.trim();
 let out=document.getElementById("portOutput");
 out.innerHTML="";
+setToolSummary("portscan",[]);
 
 if(!input){
 log(out,"Enter Public IP or website first.","warn");
@@ -2550,14 +2629,26 @@ unknown:Number(feedback.counts.unknown||0)
 }:undefined
 });
 updateThreat(score);
+setToolSummary("portscan",[
+{label:"Resolved IP",value:ip,tone:"info"},
+{label:"Open Ports",value:String(d.ports?.length||0),tone:(d.ports?.length||0)>0?"warn":"safe"},
+{label:"Exposed Services",value:(mapServiceNames(d.ports||[]).slice(0,4).join(", ")||"No strong match"),tone:"info"},
+{label:"Risk Score",value:String(score)+"/100",tone:score>=70?"bad":score>=40?"warn":"safe"}
+]);
 addHistory("PORTS",input,"OK","ports="+(d.ports?.length||0)+",cves="+(d.vulns?.length||0)+",risk="+score);
 }else{
 log(out,"No port data found.","warn");
 addHistory("PORTS",input,"WARN","no structured data");
+setToolSummary("portscan",[
+{label:"Resolved IP",value:ip,tone:"info"},
+{label:"Open Ports",value:"0",tone:"safe"},
+{label:"Provider",value:"No structured Shodan InternetDB data",tone:"warn"}
+]);
 }
 }catch(e){
 log(out,"Port scan failed.","bad");
 addHistory("PORTS",input,"FAIL","network/CORS/API issue");
+setToolError("portscan","Port scan failed. InternetDB may be unavailable or the target could not be resolved.");
 }
 }
 
@@ -2565,6 +2656,7 @@ async function scanDomain(){
 let domain=document.getElementById("domainInput").value.trim();
 let out=document.getElementById("domainOutput");
 out.innerHTML="";
+setToolSummary("domain",[]);
 
 if(!domain){
 log(out,"Enter Domain first.","warn");
@@ -2579,14 +2671,25 @@ let d=await fetchJsonWithFallback("https://dns.google/resolve?name="+encodeURICo
 if(d.Answer && d.Answer.length){
 let records=d.Answer.map(x=>x.data).join(", ");
 log(out,"A Records: "+records,"good");
+setToolSummary("domain",[
+{label:"Domain",value:host,tone:"info"},
+{label:"A Records",value:String(d.Answer.length),tone:"safe"},
+{label:"Primary IP",value:String(d.Answer[0]?.data||"N/A"),tone:"info"}
+]);
 addHistory("DOMAIN",host,"OK",records);
 }else{
 log(out,"No A record found.","warn");
 addHistory("DOMAIN",host,"WARN","no A records");
+setToolSummary("domain",[
+{label:"Domain",value:host,tone:"info"},
+{label:"A Records",value:"0",tone:"warn"},
+{label:"Status",value:"No A records returned",tone:"warn"}
+]);
 }
 }catch(e){
 log(out,"Domain lookup failed.","bad");
 addHistory("DOMAIN",domain,"FAIL","network/CORS/API issue");
+setToolError("domain","Domain lookup failed. DNS provider may be blocked or the domain may not resolve.");
 }
 }
 
@@ -2779,6 +2882,7 @@ async function scanDNS(){
 let input=document.getElementById("dnsInput").value.trim();
 let out=document.getElementById("dnsOutput");
 out.innerHTML="";
+setToolSummary("dns",[]);
 
 if(!input){
 log(out,"Enter domain first.","warn");
@@ -2792,6 +2896,7 @@ let types=Object.keys(typeMap);
 log(out,"DNS auto lookup: "+host);
 try{
 let total=0;
+let foundTypes=0;
 for(let t of types){
 let d=await fetchJsonWithFallback("https://dns.google/resolve?name="+encodeURIComponent(host)+"&type="+typeMap[t]);
 if(d.Answer && d.Answer.length){
@@ -2800,14 +2905,21 @@ d.Answer.forEach(rec=>{
 log(out,"  "+rec.data);
 });
 total+=d.Answer.length;
+foundTypes++;
 }else{
 log(out,t+": none","warn");
 }
 }
+setToolSummary("dns",[
+{label:"Domain",value:host,tone:"info"},
+{label:"Record Types",value:String(foundTypes)+"/"+String(types.length),tone:foundTypes?"safe":"warn"},
+{label:"Records Found",value:String(total),tone:total?"safe":"warn"}
+]);
 addHistory("DNS",host,total>0?"OK":"WARN","records="+total+" (A/AAAA/MX/NS/TXT/CNAME)");
 }catch(e){
 log(out,"DNS lookup failed.","bad");
 addHistory("DNS",host,"FAIL","network/CORS/API issue");
+setToolError("dns","DNS lookup failed. Resolver request did not complete.");
 }
 }
 
@@ -3398,6 +3510,7 @@ async function scanSSL(){
 let input=document.getElementById("sslInput").value.trim();
 let out=document.getElementById("sslOutput");
 out.innerHTML="";
+setToolSummary("ssl",[]);
 if(!input){ log(out,"Enter domain first.","warn"); return; }
 let host=normalizeHost(input);
 log(out,"Running SSL analysis for "+host+" ...");
@@ -3422,6 +3535,11 @@ log(out,"2. Live SSL Labs grade: "+topGrade+".",(topGrade==="A+"||topGrade==="A"
 log(out,"   Meaning: "+explainSslGrade(topGrade));
 log(out,"3. The SSL Labs result is based on live HTTPS and TLS configuration analysis.");
 log(out,"4. "+sslOverallInterpretation({mode:"grade",grade:topGrade}),(topGrade==="A+"||topGrade==="A")?"good":"warn");
+setToolSummary("ssl",[
+{label:"Host",value:host,tone:"info"},
+{label:"Grade",value:topGrade,tone:(topGrade==="A+"||topGrade==="A")?"safe":"warn"},
+{label:"Endpoints",value:String(data.endpoints.length),tone:"info"}
+]);
 addHistory("SSL",host,"OK","endpoints="+data.endpoints.length);
 done=true;
 break;
@@ -3460,14 +3578,22 @@ if(/Let's Encrypt/i.test(issuers.join(" | "))){
 log(out,"   A roughly 90-day validity window is consistent with Let's Encrypt auto-renew SSL.");
 }
 log(out,"7. "+sslOverallInterpretation({mode:"ct",issuers,certCount:rows.length}),"good");
+setToolSummary("ssl",[
+{label:"Host",value:host,tone:"info"},
+{label:"Mode",value:"CT Fallback",tone:"warn"},
+{label:"Certificates",value:String(rows.length),tone:"safe"},
+{label:"Issuer",value:(issuers[0]||"Unknown"),tone:"info"}
+]);
 addHistory("SSL",host,"WARN","fallback cert transparency used, certs="+rows.length);
 }else{
 log(out,"No SSL data returned from fallback sources.","bad");
 addHistory("SSL",host,"FAIL","ssl labs and fallback unavailable");
+setToolError("ssl","SSL analysis failed. Both live grading and certificate transparency fallback returned no usable data.");
 }
 }catch(e){
 log(out,"SSL analyzer failed (all sources blocked/unavailable).","bad");
 addHistory("SSL",host,"FAIL","network/CORS/API issue");
+setToolError("ssl","SSL analyzer failed. External providers were blocked or unavailable.");
 }
 }
 
@@ -3475,6 +3601,7 @@ async function scanBreach(){
 let email=(document.getElementById("breachInput").value||"").trim().toLowerCase();
 let out=document.getElementById("breachOutput");
 out.innerHTML="";
+setToolSummary("breach",[]);
 if(!email || !email.includes("@")){ log(out,"Enter valid email.","warn"); return; }
 log(out,"Checking exposure for "+email+" ...");
 try{
@@ -3483,14 +3610,25 @@ let breaches=data.breaches||data.exposedBreaches||[];
 if(Array.isArray(breaches) && breaches.length){
 log(out,"Potential exposures found: "+breaches.length,"warn");
 breaches.slice(0,8).forEach(b=>log(out,"- "+(b.name||b),"warn"));
+setToolSummary("breach",[
+{label:"Email",value:email,tone:"info"},
+{label:"Exposure Hits",value:String(breaches.length),tone:"bad"},
+{label:"Status",value:"Review affected services",tone:"warn"}
+]);
 addHistory("BREACH",email,"WARN","possible exposures="+breaches.length);
 }else{
 log(out,"No public exposures returned.","good");
+setToolSummary("breach",[
+{label:"Email",value:email,tone:"info"},
+{label:"Exposure Hits",value:"0",tone:"safe"},
+{label:"Status",value:"No public exposure found",tone:"safe"}
+]);
 addHistory("BREACH",email,"OK","no public exposures returned");
 }
 }catch(e){
 log(out,"Breach checker unavailable right now.","bad");
 addHistory("BREACH",email,"FAIL","network/CORS/API issue");
+setToolError("breach","Breach checker failed. Public exposure provider is unavailable right now.");
 }
 }
 
@@ -3619,6 +3757,7 @@ async function scanAIThreat(){
 let input=(document.getElementById("aiThreatInput").value||"").trim();
 let out=document.getElementById("aiThreatOutput");
 out.innerHTML="";
+setToolSummary("aithreat",[]);
 if(!input){ log(out,"Enter domain first.","warn"); return; }
 let host=normalizeHost(input);
 log(out,"Running AI-powered threat analysis for "+host+" ...");
@@ -3655,6 +3794,12 @@ let top=detection.suspicious.slice(0,8).map(x=>x.name+" {"+x.reasons.join(", ")+
 log(out,"Flagged Subdomains: "+top.join(" | "),"warn");
 }
 log(out,"AI Risk Score: "+risk.level+" ("+risk.score+"/100)",risk.level==="LOW"?"good":"bad");
+setToolSummary("aithreat",[
+{label:"Subdomains",value:String(subdomains.length),tone:"info"},
+{label:"Suspicious",value:String(detection.suspicious.length),tone:detection.suspicious.length?"warn":"safe"},
+{label:"Open Ports",value:String(ports.length),tone:ports.length?"warn":"safe"},
+{label:"AI Risk",value:risk.level+" ("+risk.score+"/100)",tone:risk.level==="LOW"?"safe":risk.level==="MEDIUM"?"warn":"bad"}
+]);
 
 updateThreat(risk.score);
 let status=(risk.level==="LOW"?"OK":"WARN");
@@ -3662,6 +3807,7 @@ addHistory("AI-THREAT",host,status,"risk="+risk.level+",score="+risk.score+",sub
 }catch(e){
 log(out,"AI threat analysis failed.","bad");
 addHistory("AI-THREAT",host,"FAIL","network/CORS/API issue");
+setToolError("aithreat","AI threat analysis failed. One or more upstream providers could not return data.");
 }
 }
 
@@ -4237,6 +4383,7 @@ async function scanStack(){
 let input=(document.getElementById("stackInput").value||"").trim();
 let out=document.getElementById("stackOutput");
 out.innerHTML="";
+setToolSummary("stack",[]);
 if(!input){ log(out,"Enter website URL first.","warn"); return; }
 let url=/^https?:\/\//i.test(input)?input:"https://"+normalizeHost(input);
 log(out,"Detecting tech stack for "+url+" ...");
@@ -4254,10 +4401,16 @@ if(/google-analytics|gtag/.test(html)) hits.push("Google Analytics");
 if(/bootstrap/.test(html)) hits.push("Bootstrap");
 if(!hits.length) hits.push("No strong fingerprint detected");
 log(out,"Detected: "+hits.join(", "),hits[0]==="No strong fingerprint detected"?"warn":"good");
+setToolSummary("stack",[
+{label:"Target",value:normalizeHost(input),tone:"info"},
+{label:"Detections",value:String(hits[0]==="No strong fingerprint detected"?0:hits.length),tone:hits[0]==="No strong fingerprint detected"?"warn":"safe"},
+{label:"Top Match",value:hits[0],tone:hits[0]==="No strong fingerprint detected"?"warn":"info"}
+]);
 addHistory("TECH-STACK",normalizeHost(input),"OK","hits="+hits.join("|"));
 }catch(e){
 log(out,"Tech stack detection failed.","bad");
 addHistory("TECH-STACK",normalizeHost(input),"FAIL","network/CORS/API issue");
+setToolError("stack","Tech stack detection failed. The target page could not be fetched or fingerprinted.");
 }
 }
 
@@ -4269,7 +4422,6 @@ initMatrixRain();
 syncNexusModulePills();
 syncNexusIdentity();
 organizeSidebar();
-installToolEnhancements();
 installToolWrappers();
 showModule("home");
 initOsintCategories();
