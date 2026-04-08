@@ -77,6 +77,7 @@ let osintLastQuery="";
 let osintLastCategory="";
 let lastGeneratedReportHtml="";
 let lastGeneratedReportName="";
+let projectWorkflowCache={};
 let threatIntelCache={
 loadedAt:0,
 maliciousIps:new Set(),
@@ -430,10 +431,8 @@ function setActiveProject(name){
 let clean=String(name||"").trim();
 if(clean) localStorage.setItem(ACTIVE_PROJECT_KEY,clean);
 else localStorage.removeItem(ACTIVE_PROJECT_KEY);
-let list=getProjects();
-let project=list.find(x=>String(x.name).trim()===clean);
-if(project) applyProjectToInputs(project);
 updateHomeOverview();
+renderProjects();
 }
 
 function applyProjectToInputs(project){
@@ -463,7 +462,7 @@ let out=document.getElementById("projectsOutput");
 if(!out) return;
 out.innerHTML="";
 let list=getProjects();
- let active=getActiveProjectName();
+let active=getActiveProjectName();
 if(!list.length){
 log(out,"No projects yet. Save a target to organize scans by client or domain.","warn");
 return;
@@ -471,7 +470,7 @@ return;
 list.forEach((item,idx)=>{
   let row=document.createElement("div");
   row.className="projectRow";
-  row.innerHTML="<div class='projectMain'><div class='projectName'>"+(idx+1)+". "+item.name+(active===item.name?" <span class='projectActiveTag'>ACTIVE</span>":"")+"</div><div class='projectMeta'>"+item.target+" | "+String(item.team||"blue").toUpperCase()+(item.updatedAt?" | "+item.updatedAt:"")+"</div>"+(item.notes?"<div class='projectNotes'>"+item.notes+"</div>":"")+"</div><div class='projectActions'><button onclick=\"setActiveProject('"+item.name.replace(/'/g,"&#39;")+"')\">Use</button><button onclick=\"removeProject('"+item.name.replace(/'/g,"&#39;")+"')\">Delete</button></div>";
+  row.innerHTML="<div class='projectMain'><div class='projectName'>"+(idx+1)+". "+item.name+(active===item.name?" <span class='projectActiveTag'>ACTIVE</span>":"")+"</div><div class='projectMeta'>"+item.target+" | "+String(item.team||"blue").toUpperCase()+(item.updatedAt?" | "+item.updatedAt:"")+"</div>"+(item.notes?"<div class='projectNotes'>"+item.notes+"</div>":"")+"</div><div class='projectActions'><button onclick=\"runProjectWorkflow('"+item.name.replace(/'/g,"&#39;")+"')\">Run All</button><button onclick=\"downloadProjectWorkflow('"+item.name.replace(/'/g,"&#39;")+"','json')\">JSON</button><button onclick=\"downloadProjectWorkflow('"+item.name.replace(/'/g,"&#39;")+"','html')\">HTML</button><button onclick=\"downloadProjectWorkflow('"+item.name.replace(/'/g,"&#39;")+"','pdf')\">PDF</button><button onclick=\"removeProject('"+item.name.replace(/'/g,"&#39;")+"')\">Delete</button></div>";
   out.appendChild(row);
 });
 }
@@ -500,7 +499,167 @@ let clean=String(name||"").trim();
 let list=getProjects().filter(x=>String(x.name).trim()!==clean);
 saveProjects(list);
 if(getActiveProjectName()===clean) setActiveProject("");
+delete projectWorkflowCache[clean];
 renderProjects();
+}
+
+function getProjectByName(name){
+let clean=String(name||"").trim().toLowerCase();
+return getProjects().find(x=>String(x.name||"").trim().toLowerCase()===clean);
+}
+
+function detectTechStackHitsFromHtml(html){
+let hits=[];
+let lower=String(html||"").toLowerCase();
+if(/wp-content|wordpress/.test(lower)) hits.push("WordPress");
+if(/shopify/.test(lower)) hits.push("Shopify");
+if(/wix/.test(lower)) hits.push("Wix");
+if(/react|__next/.test(lower)) hits.push("React/Next.js");
+if(/angular/.test(lower)) hits.push("Angular");
+if(/vue/.test(lower)) hits.push("Vue");
+if(/cloudflare/.test(lower)) hits.push("Cloudflare");
+if(/google-analytics|gtag/.test(lower)) hits.push("Google Analytics");
+if(/bootstrap/.test(lower)) hits.push("Bootstrap");
+return hits;
+}
+
+async function runProjectWorkflow(name){
+let project=getProjectByName(name);
+let out=document.getElementById("projectsRunOutput");
+if(!out) return;
+out.innerHTML="";
+if(!project){
+log(out,"Project not found.","bad");
+return;
+}
+setActiveProject(project.name);
+let host=normalizeHost(project.target);
+log(out,"Running full workflow for project "+project.name+" -> "+host+" ...","good");
+log(out,"Collecting DNS, WHOIS, SSL, ports, subdomains, threat intel, breach signals, and report data...");
+try{
+await refreshThreatIntelFeeds(true);
+let intel=await gatherTargetIntel(host);
+let dnsIntel=await gatherDnsIntel(host);
+let whoisIntel=await gatherWhoisIntel(host);
+let sslIntel=await gatherSslQuick(host);
+let ipHits=checkThreatIntelForIp(intel.ip);
+let domainHit=checkThreatIntelForDomain(host);
+let breachEmails=["admin@"+host,"support@"+host];
+let breachSignals=[];
+for(let email of breachEmails){
+  let count=await checkEmailExposureCount(email);
+  if(count>0) breachSignals.push({email,count});
+}
+let stackHits=[];
+try{
+  let html=await fetchTextWithFallback("https://"+host);
+  stackHits=detectTechStackHitsFromHtml(html);
+}catch(e){}
+
+addHistory("PROJECT-RUN",host,intel.risk.level==="LOW"?"OK":"WARN","project="+project.name+",risk="+intel.risk.level+",score="+intel.risk.score);
+addHistory("ATTACK-SURFACE",host,"OK","subs="+intel.subdomains.length+",ports="+intel.ports.length);
+addHistory("AI-THREAT",host,intel.risk.level==="LOW"?"OK":"WARN","risk="+intel.risk.level+",score="+intel.risk.score+",subs="+intel.subdomains.length+",sus="+intel.detection.suspicious.length+",ports="+intel.ports.length);
+if(breachSignals.length) addHistory("BREACH",host,"WARN","possible exposures="+breachSignals.reduce((a,b)=>a+b.count,0));
+if(ipHits.length || domainHit) addHistory("THREAT-INTEL",intel.ip,"WARN","listed="+[...ipHits,domainHit?"phishing-domain-db":""].filter(Boolean).join("|"));
+
+let report=await buildProfessionalReportData(host);
+report.target=host;
+report.projectName=project.name;
+report.projectTeam=project.team;
+report.projectNotes=project.notes;
+let html=buildProfessionalReportHtml(report);
+let jsonBundle={
+  project:{
+    name:project.name,
+    target:host,
+    team:project.team,
+    notes:project.notes||"",
+    generatedAt:new Date().toISOString()
+  },
+  summary:{
+    ip:intel.ip,
+    subdomains:intel.subdomains.length,
+    suspiciousSubdomains:intel.detection.suspicious.length,
+    openPorts:intel.ports.length,
+    services:intel.services,
+    risk:intel.risk,
+    threatFeedHits:{ip:ipHits,domain:domainHit?["phishing-domain-db"]:[]},
+    breachSignals,
+    stackHits
+  },
+  dns:dnsIntel,
+  whois:whoisIntel,
+  ssl:sslIntel,
+  report
+};
+let filenameBase=("project-"+project.name+"-"+host).replace(/[^a-z0-9.-]/gi,"_").toLowerCase();
+projectWorkflowCache[project.name]={
+  json:jsonBundle,
+  html,
+  filenameBase
+};
+
+log(out,"Project: "+project.name,"good");
+log(out,"Target: "+host);
+log(out,"IP: "+intel.ip);
+log(out,"Subdomains: "+intel.subdomains.length+(intel.detection.suspicious.length?(" | Suspicious: "+intel.detection.suspicious.length):""),intel.detection.suspicious.length?"warn":"good");
+log(out,"DNS: A="+dnsIntel.A.length+", AAAA="+dnsIntel.AAAA.length+", MX="+dnsIntel.MX.length+", NS="+dnsIntel.NS.length);
+log(out,"WHOIS: registrar="+whoisIntel.registrar+" | handle="+whoisIntel.handle);
+log(out,"SSL: grade="+sslIntel.grade+" | endpoints="+sslIntel.endpoints,sslIntel.grade==="A"||sslIntel.grade==="A+"?"good":"warn");
+log(out,"Open Ports: "+intel.ports.length+(intel.services.length?" | Services: "+intel.services.join(", "):""));
+log(out,"Threat Feed Hits: "+([].concat(ipHits,domainHit?["phishing-domain-db"]:[]).length||0),([].concat(ipHits,domainHit?["phishing-domain-db"]:[]).length)?"bad":"good");
+log(out,"Breach Signals: "+breachSignals.reduce((a,b)=>a+b.count,0),breachSignals.length?"warn":"good");
+log(out,"Tech Stack: "+(stackHits.length?stackHits.join(", "):"No strong fingerprint detected"),stackHits.length?"good":"warn");
+log(out,"Report Risk: "+report.riskLevel+" ("+report.riskScore+"/100)",report.riskLevel==="LOW"?"good":"warn");
+log(out,"Download ready: JSON, HTML, PDF","good");
+}catch(e){
+log(out,"Project workflow failed: "+(e.message||"scan error"),"bad");
+}
+}
+
+function downloadProjectWorkflow(name,format){
+let out=document.getElementById("projectsRunOutput");
+let cached=projectWorkflowCache[String(name||"").trim()];
+if(!cached){
+if(out) log(out,"Run the project first, then download JSON/HTML/PDF.","warn");
+return;
+}
+if(format==="json"){
+  let blob=new Blob([JSON.stringify(cached.json,null,2)],{type:"application/json;charset=utf-8"});
+  let a=document.createElement("a");
+  let url=URL.createObjectURL(blob);
+  a.href=url;
+  a.download=(cached.filenameBase||"project-report")+".json";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},0);
+  if(out) log(out,"Downloaded "+a.download,"good");
+  return;
+}
+if(format==="html"){
+  let blob=new Blob([cached.html],{type:"text/html;charset=utf-8"});
+  let a=document.createElement("a");
+  let url=URL.createObjectURL(blob);
+  a.href=url;
+  a.download=(cached.filenameBase||"project-report")+".html";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},0);
+  if(out) log(out,"Downloaded "+a.download,"good");
+  return;
+}
+if(format==="pdf"){
+  let win=window.open("about:blank","_blank");
+  if(!win){
+    if(out) log(out,"Popup blocked. Allow popups to export PDF.","warn");
+    return;
+  }
+  win.document.open();
+  win.document.write(cached.html);
+  win.document.close();
+  setTimeout(()=>{win.focus();win.print();},300);
+  if(out) log(out,"Print dialog opened. Choose Save as PDF.","good");
+}
 }
 
 function organizeSidebar(){
