@@ -92,6 +92,8 @@ indicator:"",
 type:"unknown",
 confidence:0
 };
+const BACKEND_WAKE_RETRIES=10;
+const BACKEND_WAKE_DELAY_MS=2500;
 
 function cleanOsintCategory(raw){
 let c=String(raw||"General").trim();
@@ -100,6 +102,70 @@ c=c.replace(/^↑\s*/,"");
 c=c.replace(/\s+/g," ").trim();
 if(!c) c="General";
 return c;
+}
+
+function delay(ms){
+return new Promise(resolve=>setTimeout(resolve,ms));
+}
+
+function setBackendWakeOverlay(visible,title,text,meta){
+let overlay=document.getElementById("backendWakeOverlay");
+if(!overlay) return;
+let titleEl=document.getElementById("backendWakeTitle");
+let textEl=document.getElementById("backendWakeText");
+let metaEl=document.getElementById("backendWakeMeta");
+overlay.classList.toggle("hidden",!visible);
+document.body.classList.toggle("backend-waking",!!visible);
+if(titleEl && title!==undefined) titleEl.innerText=title;
+if(textEl && text!==undefined) textEl.innerText=text;
+if(metaEl && meta!==undefined) metaEl.innerText=meta;
+}
+
+async function probeHealth(base){
+let controller=new AbortController();
+let timer=setTimeout(()=>controller.abort(),5000);
+try{
+  let res=await fetch(base+"/health",{
+    method:"GET",
+    headers:{ "Accept":"application/json" },
+    signal:controller.signal
+  });
+  let data=await res.json().catch(()=>({}));
+  return !!(res.ok && data && data.ok);
+} catch(_e){
+  return false;
+} finally{
+  clearTimeout(timer);
+}
+}
+
+async function wakeBackendIfNeeded(){
+setBackendWakeOverlay(true,"Connecting operations backend...","Waking the secure service. This can take a few seconds on free hosting.","Attempt 1 / "+BACKEND_WAKE_RETRIES);
+for(let attempt=1; attempt<=BACKEND_WAKE_RETRIES; attempt++){
+  setBackendWakeOverlay(
+    true,
+    attempt===1 ? "Connecting operations backend..." : "Waking secure backend...",
+    attempt===1
+      ? "Checking backend availability and opening the secure session."
+      : "The backend is still starting. We are retrying automatically.",
+    "Attempt "+attempt+" / "+BACKEND_WAKE_RETRIES
+  );
+  let ok=await probeHealth(API_BASE);
+  if(!ok && isWebContext && API_BASE!==defaultApiBase){
+    API_BASE=defaultApiBase;
+    localStorage.removeItem("osint_api_base");
+    ok=await probeHealth(API_BASE);
+  }
+  if(ok){
+    setBackendWakeOverlay(true,"Backend connected","Secure services are online. Loading your workspace...","Connection established");
+    await delay(350);
+    setBackendWakeOverlay(false);
+    return true;
+  }
+  if(attempt<BACKEND_WAKE_RETRIES) await delay(BACKEND_WAKE_DELAY_MS);
+}
+setBackendWakeOverlay(false);
+return false;
 }
 
 async function ensureOsintDirectoryLoaded(){
@@ -4653,23 +4719,7 @@ const sb=document.getElementById("soundBtn");
 if(sb) sb.innerText=soundEnabled?"SOUND ON":"SOUND OFF";
 startThreatMap();
 handleOAuthCallbackFromUrl();
-try{
-let h=await apiRequest("/health",{auth:false});
-backendReady=!!h.ok;
-}catch(e){
-if(isWebContext && API_BASE!==defaultApiBase){
-  API_BASE=defaultApiBase;
-  localStorage.removeItem("osint_api_base");
-  try{
-    let h=await apiRequest("/health",{auth:false});
-    backendReady=!!h.ok;
-  }catch(_e){
-    backendReady=false;
-  }
-}else{
-  backendReady=false;
-}
-}
+backendReady=await wakeBackendIfNeeded();
 await loadOAuthProviders();
 
 if(REQUIRE_BACKEND && !backendReady){

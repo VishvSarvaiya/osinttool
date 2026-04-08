@@ -125,6 +125,73 @@ body.team-open .layout{
 display:none !important;
 }
 
+.backendWakeOverlay{
+position:fixed;
+inset:0;
+display:flex;
+align-items:center;
+justify-content:center;
+padding:24px;
+background:rgba(2,8,16,0.72);
+backdrop-filter:blur(10px);
+z-index:30;
+}
+
+.backendWakeOverlay.hidden{
+display:none;
+}
+
+.backendWakeCard{
+width:min(420px,100%);
+padding:26px 24px;
+border-radius:24px;
+border:1px solid rgba(109,149,185,0.22);
+background:linear-gradient(180deg, rgba(7,17,30,0.96), rgba(5,12,22,0.98));
+box-shadow:0 24px 70px rgba(0,0,0,0.38);
+text-align:center;
+}
+
+.backendWakeSpinner{
+width:56px;
+height:56px;
+margin:0 auto 16px;
+border-radius:50%;
+border:3px solid rgba(95,168,255,0.18);
+border-top-color:var(--accent);
+animation:wakeSpin .9s linear infinite;
+}
+
+.backendWakeEyebrow{
+font-size:11px;
+letter-spacing:.9px;
+text-transform:uppercase;
+color:var(--muted);
+margin-bottom:8px;
+}
+
+.backendWakeTitle{
+font-family:"Orbitron", monospace;
+font-size:22px;
+color:#eff8ff;
+margin-bottom:8px;
+}
+
+.backendWakeText{
+font-size:13px;
+line-height:1.6;
+color:#cbe0f4;
+margin-bottom:10px;
+}
+
+.backendWakeMeta{
+font-size:12px;
+color:var(--muted);
+}
+
+@keyframes wakeSpin{
+to{ transform:rotate(360deg); }
+}
+
 .authScreen{
 position:fixed;
 inset:0;
@@ -3118,6 +3185,25 @@ background:
 radial-gradient(circle at 18% 18%, rgba(58,138,255,0.16), transparent 34%),
 radial-gradient(circle at 82% 78%, rgba(120,171,255,0.12), transparent 30%),
 rgba(239,246,255,0.97);
+}
+
+body[data-theme="light"] .backendWakeOverlay{
+background:rgba(232,241,252,0.72);
+}
+
+body[data-theme="light"] .backendWakeCard{
+background:linear-gradient(180deg, rgba(255,255,255,0.98), rgba(245,250,255,0.96));
+border-color:rgba(26,57,92,0.10);
+box-shadow:0 28px 60px rgba(38,78,124,0.12);
+}
+
+body[data-theme="light"] .backendWakeTitle{
+color:#17324f;
+}
+
+body[data-theme="light"] .backendWakeText,
+body[data-theme="light"] .backendWakeMeta{
+color:#4b6987;
 }
 
 body[data-theme="light"] .authCard,
