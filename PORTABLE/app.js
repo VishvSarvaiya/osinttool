@@ -272,32 +272,32 @@ wraps.forEach(wrap=>{
 }
 
 const TOOL_UI_CONFIG={
-ip:{title:"IP Intelligence",description:"Resolve hosts, geo-locate IPs, enrich ISP context, and check live threat-feed hits.",outputId:"ipOutput",types:["IP","THREAT-INTEL"],accent:"info"},
-ports:{title:"Port Intelligence",description:"Review open ports, basic service exposure, and risk scoring from public internet data.",outputId:"portOutput",types:["PORTS"],accent:"warn"},
-nmap:{title:"Nmap Scan",description:"Collect passive port and fingerprint-style data with a safe fallback path for browser-based analysis.",outputId:"nmapOutput",types:["NMAP"],accent:"warn",confirmScope:true},
-domain:{title:"Domain Analysis",description:"Resolve the target and capture live DNS-based availability information.",outputId:"domainOutput",types:["DOMAIN"],accent:"info"},
-dns:{title:"DNS Lookup",description:"Auto-query core DNS record types and present a fast domain record snapshot.",outputId:"dnsOutput",types:["DNS"],accent:"info"},
-ssl:{title:"SSL Analyzer",description:"Inspect certificate health, SSL posture, and analyzer output for your target.",outputId:"sslOutput",types:["SSL"],accent:"safe"},
-breach:{title:"Breach Checker",description:"Check publicly exposed credential data and summarize the latest exposure signals.",outputId:"breachOutput",types:["BREACH"],accent:"warn"},
-surface:{title:"Attack Surface Monitor",description:"Map subdomains, ports, and exposure signals into a compact attack surface view.",outputId:"surfaceOutput",types:["ATTACK-SURFACE"],accent:"warn"},
-aithreat:{title:"AI Threat Analysis",description:"Combine asset discovery and heuristics into a fast risk summary for the target.",outputId:"aiThreatOutput",types:["AI-THREAT"],accent:"info"},
-intel:{title:"Threat Intel Feed",description:"Analyze IOC reputation, passive DNS, and analyst feedback from live intelligence sources.",outputId:"intelOutput",types:["IOC-REPUTATION","PASSIVE-DNS","INTEL-FEEDBACK","THREAT-INTEL"],accent:"warn"},
-darkweb:{title:"Dark Web Monitor",description:"Track leak signals and investigation pointers for emails, domains, and keywords.",outputId:"darkwebOutput",types:["DARKWEB-MONITOR"],accent:"warn"},
-multirecon:{title:"Multi-Target Recon",description:"Run the same recon flow across multiple targets and compare overall risk quickly.",outputId:"multiReconOutput",types:["MULTI-RECON"],accent:"info"},
-autobeast:{title:"Auto Recon AI",description:"Launch a one-click defensive pipeline and roll findings into reporting automatically.",outputId:"autoReconOutput",types:["AUTO-RECON","ATTACK-SURFACE","AI-THREAT","REPORT"],accent:"safe"},
-report:{title:"Report Generator",description:"Turn the latest findings into shareable HTML and PDF deliverables.",outputId:"reportOutput",types:["REPORT"],accent:"safe"},
-logs:{title:"Log Analyzer",description:"Parse raw log lines, extract error patterns, and estimate operational risk.",outputId:"logOutput",types:["LOG-ANALYZER"],accent:"warn"},
-wifi:{title:"WiFi Audit",description:"Assess nearby WiFi posture and flag weak configurations for defensive review.",outputId:"wifiOutput",types:["WIFI"],accent:"warn",confirmScope:true},
-packet:{title:"Packet Analyzer",description:"Summarize protocol and packet text patterns from pasted capture excerpts.",outputId:"packetOutput",types:["PACKET"],accent:"info"},
-threat:{title:"Threat Simulator",description:"Generate simulation notes and likely pathways for tabletop-style planning.",outputId:"threatOutput",types:["THREAT-SIM"],accent:"warn",confirmScope:true},
-leak:{title:"Website Leak Check",description:"Check web exposure indicators and leak-style references around a target site.",outputId:"leakOutput",types:["WEBSITE-LEAK"],accent:"warn",confirmScope:true},
-webvuln:{title:"Web Vulnerability Check",description:"Run passive web checks and surface likely weakness indicators safely.",outputId:"webVulnOutput",types:["WEB-VULN"],accent:"warn",confirmScope:true},
-recon:{title:"Recon Graph Engine",description:"Build a relationship view from subdomains, DNS records, and basic host context.",outputId:"reconOutput",types:["RECON-GRAPH"],accent:"info",confirmScope:true},
-username:{title:"Username Hunter",description:"Look for likely profile matches across a few major platforms.",outputId:"usernameOutput",types:["USERNAME-HUNTER"],accent:"info"},
-meta:{title:"Metadata Extractor",description:"Pull page title, description, and generator clues from public sites.",outputId:"metaOutput",types:["METADATA"],accent:"info"},
-stack:{title:"Tech Stack Detector",description:"Fingerprint probable frameworks and infrastructure from public HTML signals.",outputId:"stackOutput",types:["TECH-STACK"],accent:"info"},
-redrecon:{title:"One-Click Red Recon",description:"Run a full red-team recon workflow with scope confirmation and structured output.",outputId:"redReconOutput",types:["RED-ONECLICK","ATTACK-SURFACE","BREACH","THREAT-INTEL"],accent:"warn",confirmScope:true},
-vanta:{title:"Nexus Sentinel AI",description:"AI-assisted analysis, recent scan context, and admin command execution.",outputId:"vantaOutput",types:["AI-THREAT","ATTACK-SURFACE","REPORT"],accent:"info"}
+ip:{title:"IP Intelligence",description:"Resolve hosts, geo-locate IPs, enrich ISP context, and check live threat-feed hits.",outputId:"ipOutput",types:["IP","THREAT-INTEL"],accent:"info",inputId:"ipInput",targetHelp:"Input: domain or IPv4. Output: IP, location, ISP, threat-feed hits."},
+ports:{title:"Port Intelligence",description:"Review open ports, basic service exposure, and risk scoring from public internet data.",outputId:"portOutput",types:["PORTS"],accent:"warn",inputId:"portInput",targetHelp:"Input: domain or public IP. Output: open ports, service hints, risk score."},
+nmap:{title:"Nmap Scan",description:"Collect passive port and fingerprint-style data with a safe fallback path for browser-based analysis.",outputId:"nmapOutput",types:["NMAP"],accent:"warn",confirmScope:true,inputId:"nmapInput",targetHelp:"Input: domain or public IP. Output: passive nmap-style fingerprint summary."},
+domain:{title:"Domain Analysis",description:"Resolve the target and capture live DNS-based availability information.",outputId:"domainOutput",types:["DOMAIN"],accent:"info",inputId:"domainInput",targetHelp:"Input: domain. Output: A records and primary IP resolution."},
+dns:{title:"DNS Lookup",description:"Auto-query core DNS record types and present a fast domain record snapshot.",outputId:"dnsOutput",types:["DNS"],accent:"info",inputId:"dnsInput",targetHelp:"Input: domain. Output: A, AAAA, MX, NS, TXT, and CNAME records."},
+ssl:{title:"SSL Analyzer",description:"Inspect certificate health, SSL posture, and analyzer output for your target.",outputId:"sslOutput",types:["SSL"],accent:"safe",inputId:"sslInput",targetHelp:"Input: domain. Output: SSL grade, endpoints, and certificate details."},
+breach:{title:"Breach Checker",description:"Check publicly exposed credential data and summarize the latest exposure signals.",outputId:"breachOutput",types:["BREACH"],accent:"warn",inputId:"breachInput",targetHelp:"Input: email address. Output: public exposure count and breach status."},
+surface:{title:"Attack Surface Monitor",description:"Map subdomains, ports, and exposure signals into a compact attack surface view.",outputId:"surfaceOutput",types:["ATTACK-SURFACE"],accent:"warn",inputId:"surfaceInput",targetHelp:"Input: domain. Output: subdomain and exposure graph summary."},
+aithreat:{title:"AI Threat Analysis",description:"Combine asset discovery and heuristics into a fast risk summary for the target.",outputId:"aiThreatOutput",types:["AI-THREAT"],accent:"info",inputId:"aiThreatInput",targetHelp:"Input: domain. Output: suspicious subdomains, ports, services, AI risk."},
+intel:{title:"Threat Intel Feed",description:"Analyze IOC reputation, passive DNS, and analyst feedback from live intelligence sources.",outputId:"intelOutput",types:["IOC-REPUTATION","PASSIVE-DNS","INTEL-FEEDBACK","THREAT-INTEL"],accent:"warn",inputId:"intelIndicatorInput",targetHelp:"Input: IOC like IP, domain, URL, or hash. Output: live intel lookups."},
+darkweb:{title:"Dark Web Monitor",description:"Track leak signals and investigation pointers for emails, domains, and keywords.",outputId:"darkwebOutput",types:["DARKWEB-MONITOR"],accent:"warn",inputId:"darkwebInput",targetHelp:"Input: email, domain, or keyword. Output: leak signals and pivot links."},
+multirecon:{title:"Multi-Target Recon",description:"Run the same recon flow across multiple targets and compare overall risk quickly.",outputId:"multiReconOutput",types:["MULTI-RECON"],accent:"info",inputId:"multiTargetInput",targetHelp:"Input: one domain per line. Output: side-by-side target risk overview."},
+autobeast:{title:"Auto Recon AI",description:"Launch a one-click defensive pipeline and roll findings into reporting automatically.",outputId:"autoReconOutput",types:["AUTO-RECON","ATTACK-SURFACE","AI-THREAT","REPORT"],accent:"safe",inputId:"autoReconInput",targetHelp:"Input: domain or IP. Output: combined recon plus report-ready findings."},
+report:{title:"Report Generator",description:"Turn the latest findings into shareable HTML and PDF deliverables.",outputId:"reportOutput",types:["REPORT"],accent:"safe",inputId:"reportTargetInput",targetHelp:"Input: domain or project target. Output: full report, HTML, and PDF export."},
+logs:{title:"Log Analyzer",description:"Parse raw log lines, extract error patterns, and estimate operational risk.",outputId:"logOutput",types:["LOG-ANALYZER"],accent:"warn",inputId:"logInput",targetHelp:"Input: log text. Output: parsed suspicious lines and risk estimate."},
+wifi:{title:"WiFi Audit",description:"Assess nearby WiFi posture and flag weak configurations for defensive review.",outputId:"wifiOutput",types:["WIFI"],accent:"warn",confirmScope:true,targetHelp:"Input: WiFi scan data. Output: audit hints and posture score."},
+packet:{title:"Packet Analyzer",description:"Summarize protocol and packet text patterns from pasted capture excerpts.",outputId:"packetOutput",types:["PACKET"],accent:"info",inputId:"packetInput",targetHelp:"Input: packet text or capture summary. Output: suspicious protocol hints."},
+threat:{title:"Threat Simulator",description:"Generate simulation notes and likely pathways for tabletop-style planning.",outputId:"threatOutput",types:["THREAT-SIM"],accent:"warn",confirmScope:true,inputId:"threatTarget",targetHelp:"Input: target stack or domain. Output: defensive simulation checklist."},
+leak:{title:"Website Leak Check",description:"Check web exposure indicators and leak-style references around a target site.",outputId:"leakOutput",types:["WEBSITE-LEAK"],accent:"warn",confirmScope:true,inputId:"leakInput",targetHelp:"Input: domain. Output: exposed file checks and leak indicators."},
+webvuln:{title:"Web Vulnerability Check",description:"Run passive web checks and surface likely weakness indicators safely.",outputId:"webVulnOutput",types:["WEB-VULN"],accent:"warn",confirmScope:true,inputId:"webVulnInput",targetHelp:"Input: website URL or domain. Output: passive weakness indicators only."},
+recon:{title:"Recon Graph Engine",description:"Build a relationship view from subdomains, DNS records, and basic host context.",outputId:"reconOutput",types:["RECON-GRAPH"],accent:"info",confirmScope:true,inputId:"reconInput",targetHelp:"Input: domain. Output: recon graph relationships and pivots."},
+username:{title:"Username Hunter",description:"Look for likely profile matches across a few major platforms.",outputId:"usernameOutput",types:["USERNAME-HUNTER"],accent:"info",inputId:"usernameInput",targetHelp:"Input: username. Output: likely profile matches across supported sites."},
+meta:{title:"Metadata Extractor",description:"Pull page title, description, and generator clues from public sites.",outputId:"metaOutput",types:["METADATA"],accent:"info",inputId:"metaInput",targetHelp:"Input: website URL. Output: title, description, and generator metadata."},
+stack:{title:"Tech Stack Detector",description:"Fingerprint probable frameworks and infrastructure from public HTML signals.",outputId:"stackOutput",types:["TECH-STACK"],accent:"info",inputId:"stackInput",targetHelp:"Input: website URL or domain. Output: framework and platform fingerprints."},
+redrecon:{title:"One-Click Red Recon",description:"Run a full red-team recon workflow with scope confirmation and structured output.",outputId:"redReconOutput",types:["RED-ONECLICK","ATTACK-SURFACE","BREACH","THREAT-INTEL"],accent:"warn",confirmScope:true,inputId:"redReconInput",targetHelp:"Input: domain or IP. Output: combined recon summary and report handoff."},
+vanta:{title:"Nexus Sentinel AI",description:"AI-assisted analysis, recent scan context, and admin command execution.",outputId:"vantaOutput",types:["AI-THREAT","ATTACK-SURFACE","REPORT"],accent:"info",inputId:"vantaTarget",targetHelp:"Input: domain plus selected modules. Output: AI-guided workflow analysis."}
 };
 
 const SIDEBAR_GROUPS={
@@ -444,8 +444,9 @@ let target=String(project.target||"").trim();
   "vantaTarget","reportTargetInput"
 ].forEach(id=>{
   let el=document.getElementById(id);
-  if(el && !String(el.value||"").trim()) el.value=target;
+  if(el) el.value=target;
 });
+Object.keys(TOOL_UI_CONFIG).forEach(updateToolTargetMeta);
 }
 
 function clearProjectForm(){
@@ -802,7 +803,7 @@ let title=module.querySelector("h3");
 if(title){
   let hero=document.createElement("div");
   hero.className="toolHero toolHero-"+(cfg.accent||"info");
-  hero.innerHTML="<div class='toolHeroText'><div class='toolHeroEyebrow'>"+cfg.title+"</div><p>"+cfg.description+"</p></div><div class='toolRunState' data-module-state='"+moduleId+"'><span class='toolRunDot'></span><span class='toolRunText'>Ready</span><div class='toolRunBar'><span></span></div></div>";
+  hero.innerHTML="<div class='toolHeroText'><div class='toolHeroEyebrow'>"+cfg.title+"</div><p>"+cfg.description+"</p><div class='toolTargetMeta' data-tool-target='"+moduleId+"'></div></div><div class='toolRunState' data-module-state='"+moduleId+"'><span class='toolRunDot'></span><span class='toolRunText'>Ready</span><div class='toolRunBar'><span></span></div></div>";
   title.insertAdjacentElement("afterend",hero);
   let summary=document.createElement("div");
   summary.className="toolSummary";
@@ -820,6 +821,24 @@ if(output){
   output.insertAdjacentElement("afterend",history);
 }
   module.dataset.toolChrome="1";
+  updateToolTargetMeta(moduleId);
+}
+
+function getToolTargetMetaText(moduleId){
+let cfg=TOOL_UI_CONFIG[moduleId];
+if(!cfg) return "";
+let input=cfg.inputId ? document.getElementById(cfg.inputId) : null;
+let raw=String(input?.value||"").trim();
+let activeProject=getActiveProjectName();
+let projectLabel=activeProject ? ("Project: "+activeProject) : "No active project";
+let targetLabel=raw ? ("Current target: "+raw) : "Current target: waiting for input";
+return [cfg.targetHelp||"", targetLabel, projectLabel].filter(Boolean).join(" | ");
+}
+
+function updateToolTargetMeta(moduleId){
+let meta=document.querySelector(`[data-tool-target="${moduleId}"]`);
+if(!meta) return;
+meta.innerText=getToolTargetMetaText(moduleId);
 }
 
 function setToolRunState(moduleId,state,text){
@@ -2659,6 +2678,14 @@ document.addEventListener("change",e=>{
 let input=e.target;
 if(!(input instanceof HTMLInputElement)) return;
 if(input.closest("#vantaChecks")) syncNexusModulePills();
+});
+
+document.addEventListener("input",e=>{
+let input=e.target;
+if(!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement || input instanceof HTMLSelectElement)) return;
+Object.entries(TOOL_UI_CONFIG).forEach(([moduleId,cfg])=>{
+  if(cfg.inputId===input.id) updateToolTargetMeta(moduleId);
+});
 });
 
 function log(container,text,className){
