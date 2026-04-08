@@ -116,6 +116,15 @@ display:none;
 display:none;
 }
 
+body.auth-open{
+overflow:auto;
+}
+
+body.auth-open .layout,
+body.team-open .layout{
+display:none !important;
+}
+
 .authScreen{
 position:fixed;
 inset:0;
@@ -123,6 +132,9 @@ display:flex;
 align-items:center;
 justify-content:center;
 padding:20px;
+width:100vw;
+min-height:100dvh;
+overflow:auto;
 background:
 radial-gradient(circle at 20% 20%, rgba(39,176,255,0.2), transparent 35%),
 radial-gradient(circle at 80% 80%, rgba(39,176,255,0.12), transparent 30%),
@@ -141,6 +153,9 @@ display:flex;
 align-items:center;
 justify-content:center;
 padding:20px;
+width:100vw;
+min-height:100dvh;
+overflow:auto;
 z-index:19;
 background:
 radial-gradient(circle at 20% 20%, rgba(39,176,255,0.23), transparent 35%),
@@ -219,6 +234,7 @@ background:linear-gradient(180deg, rgba(6,14,24,0.94), rgba(4,10,18,0.98));
 box-shadow:0 18px 60px rgba(0,0,0,0.42);
 animation:moduleIn .35s ease;
 border-radius:22px;
+margin:auto;
 }
 
 .tilt3d{
@@ -1345,18 +1361,19 @@ border-right:1px solid var(--border);
 transform:translateX(-105%);
 }
 .sidebar button{
-display:inline-block;
-width:calc(50% - 6px);
+display:block;
+width:100%;
 min-width:0;
 margin-right:0;
 margin-bottom:8px;
 font-size:13px;
 padding:10px 8px;
-vertical-align:top;
 }
 .module{
 padding:16px;
 padding-top:12px;
+width:100%;
+overflow-x:hidden;
 }
 .topbar{
 padding:10px 12px;
@@ -1374,6 +1391,7 @@ gap:6px;
 margin-left:auto;
 flex-wrap:wrap;
 justify-content:flex-end;
+max-width:100%;
 }
 .topBtn,.logoutBtn{
 font-size:10px;
@@ -1404,6 +1422,7 @@ margin-bottom:8px;
 }
 .terminal{
 height:200px;
+width:100%;
 }
 .teamGrid{
 grid-template-columns:1fr;
@@ -1457,13 +1476,16 @@ grid-template-columns:repeat(2,minmax(150px,1fr));
 .mobileQuick{
 display:flex;
 position:fixed;
+left:12px;
 right:12px;
 bottom:14px;
 z-index:55;
 gap:8px;
+justify-content:space-between;
 }
 
 .mobileQuickBtn{
+flex:1 1 0;
 padding:10px 12px;
 border:1px solid var(--border);
 background:linear-gradient(180deg,#0f2a46,#0a1e34);
@@ -1503,6 +1525,10 @@ align-items:flex-start;
 .topRight{
 width:100%;
 justify-content:flex-start;
+}
+.topRight .topBtn,
+.topRight .logoutBtn{
+flex:0 0 auto;
 }
 .homeGrid{
 grid-template-columns:1fr;

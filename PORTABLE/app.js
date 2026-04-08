@@ -1781,11 +1781,13 @@ if(active && active.hidden) showModule("home");
 function openTeamSelector(){
 let panel=document.getElementById("teamScreen");
 panel.classList.remove("hidden");
+document.body.classList.add("team-open");
 }
 
 function selectTeam(team){
 applyTeam(team);
 document.getElementById("teamScreen").classList.add("hidden");
+document.body.classList.remove("team-open");
 showModule("home");
 openFirstTimeGuide(false);
 }
@@ -1813,11 +1815,15 @@ if(isAuthed){
 authScreen.classList.add("hidden");
 appLayout.classList.remove("locked");
 teamScreen.classList.remove("hidden");
+document.body.classList.remove("auth-open");
+document.body.classList.add("team-open");
 }else{
 authScreen.classList.remove("hidden");
 teamScreen.classList.add("hidden");
 appLayout.classList.add("locked");
 setCurrentAccountMeta({});
+document.body.classList.add("auth-open");
+document.body.classList.remove("team-open");
 }
 updateSidebarAccessState();
 updateHomeOverview();
