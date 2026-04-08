@@ -3061,6 +3061,22 @@ body[data-theme="light"] .homeHero p{
 color:#4b6987 !important;
 }
 
+body[data-theme="light"] .homeHeroEyebrow,
+body[data-theme="light"] .toolHeroEyebrow,
+body[data-theme="light"] .homeStatusLabel{
+color:#6d84a0 !important;
+}
+
+body[data-theme="light"] .homeHero h2{
+color:#11263d !important;
+text-shadow:none;
+}
+
+body[data-theme="light"] .homeStatusCard strong,
+body[data-theme="light"] .gettingStartedTitle{
+color:#17324f !important;
+}
+
 body[data-theme="light"] .toolSummaryCard,
 body[data-theme="light"] .projectRow{
 background:linear-gradient(180deg, rgba(255,255,255,0.96), rgba(244,249,255,0.92)) !important;
@@ -3199,6 +3215,12 @@ body[data-theme="light"] .terminal,
 body[data-theme="light"] canvas{
 background:linear-gradient(180deg, #f8fbff, #eef5fd);
 border-color:rgba(26,57,92,0.10);
+}
+
+body[data-theme="light"] .gettingStartedSteps span{
+background:rgba(235,244,255,0.92);
+border-color:rgba(26,57,92,0.08);
+color:#466684 !important;
 }
 
 @media (max-width: 900px){
