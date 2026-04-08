@@ -55,6 +55,20 @@ let mailTransport = null;
 let resendClient = null;
 const ADMIN_BOT_NAME = "NEXUS SENTINEL";
 
+function originFromUrl(value) {
+  try {
+    return new URL(String(value || "").trim()).origin;
+  } catch (_e) {
+    return "";
+  }
+}
+
+const ALLOWED_ORIGINS = Array.from(new Set([
+  ...CORS_ORIGINS,
+  originFromUrl(BACKEND_PUBLIC_URL),
+  originFromUrl(FRONTEND_PUBLIC_URL)
+].filter(Boolean)));
+
 function resendEnabled() {
   return !!RESEND_API_KEY;
 }
@@ -1035,7 +1049,7 @@ app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors({
   origin(origin, cb) {
     if (!origin) return cb(null, true);
-    if (CORS_ORIGINS.includes(origin)) return cb(null, true);
+    if (ALLOWED_ORIGINS.includes(origin)) return cb(null, true);
     if (!IS_PROD && isLocalDevOrigin(origin)) return cb(null, true);
     return cb(new Error("CORS blocked"));
   }

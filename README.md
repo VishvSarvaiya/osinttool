@@ -129,6 +129,11 @@ Backend settings for this setup:
 - `FRONTEND_PUBLIC_URL=https://your-site.netlify.app`
 - `CORS_ORIGINS=https://your-site.netlify.app,https://osint-redteam.onrender.com`
 
+Important:
+- use exact origins only
+- do not add a trailing slash
+- if you use a Netlify preview/deploy-preview URL, add that exact preview origin too
+
 OAuth for Netlify frontend:
 - Google callback: `https://osint-redteam.onrender.com/api/oauth/google/callback`
 - GitHub callback: `https://osint-redteam.onrender.com/api/oauth/github/callback`
