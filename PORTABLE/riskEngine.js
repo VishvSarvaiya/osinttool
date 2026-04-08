@@ -42,23 +42,49 @@ if(tp+fp>=3 && fp>tp) score-=12;
 return clampRisk(score);
 }
 
-function updateThreat(score){
+function updateThreat(input,options){
 let bar=document.getElementById("threatBar");
 let level=document.getElementById("threatLevel");
+let hint=document.getElementById("threatHint");
 if(!bar || !level) return;
+
+let score=0;
+if(typeof input==="number"){
+score=clampRisk(input);
+}else if(input && typeof input==="object"){
+if(typeof input.score==="number") score=clampRisk(input.score);
+else score=clampRisk(calculateRisk(input));
+}
+
+let hasScans=Boolean(options?.hasScans);
+if(!hasScans && score<=0){
+bar.style.width="0%";
+bar.style.background="#24435f";
+level.innerText="NO SCAN YET";
+if(hint) hint.innerText="Run any scan to generate a live risk score from recent history.";
+return;
+}
 
 bar.style.width=score+"%";
 
-if(score>75){
-bar.style.background="red";
+if(score>=80){
+bar.style.background="#ff4d6a";
 level.innerText="CRITICAL";
+if(hint) hint.innerText="Immediate attention recommended. Recent scans show multiple high-risk findings.";
 }
-else if(score>45){
-bar.style.background="orange";
+else if(score>=55){
+bar.style.background="#ff9a2f";
 level.innerText="HIGH";
+if(hint) hint.innerText="Recent scan history indicates elevated risk that should be reviewed soon.";
+}
+else if(score>=25){
+bar.style.background="#ffd84d";
+level.innerText="MEDIUM";
+if(hint) hint.innerText="Some warnings are present. Keep monitoring and verify exposed findings.";
 }
 else{
-bar.style.background="lime";
+bar.style.background="#42d77d";
 level.innerText="LOW";
+if(hint) hint.innerText="Recent scan history looks mostly clean with limited warning signals.";
 }
 }

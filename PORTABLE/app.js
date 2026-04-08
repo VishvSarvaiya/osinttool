@@ -1076,7 +1076,7 @@ recentEl.innerHTML="";
   if(!items.length){
   log(recentEl,"No activity yet.","warn");
   }else{
-  items.slice(0,8).forEach(item=>{
+  items.slice(0,10).forEach(item=>{
 let cls=item.status==="OK"?"good":(item.status==="WARN"?"warn":"bad");
 log(recentEl,"["+(item.time||"n/a")+"] "+(item.type||"SCAN")+" -> "+(item.target||"target")+" ["+(item.status||"N/A")+"]",cls);
 if(item.detail) log(recentEl,"  "+item.detail);
@@ -1084,7 +1084,7 @@ if(item.detail) log(recentEl,"  "+item.detail);
 }
 }
 
-updateThreat(estimateThreatScoreFromHistory(items));
+updateThreat(estimateThreatScoreFromHistory(items),{hasScans:total>0});
 }
 
 function applyTeam(team){
