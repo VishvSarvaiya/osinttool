@@ -52,8 +52,8 @@ var(--bg);
 color:var(--text);
 overflow:hidden;
 position:relative;
-perspective:1600px;
-transform-style:preserve-3d;
+perspective:none;
+transform-style:flat;
 }
 
 body[data-theme="light"]{
@@ -239,10 +239,10 @@ margin:auto;
 
 .tilt3d{
 position:relative;
-transform-style:preserve-3d;
-transform:rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0);
-transition:transform .18s ease, box-shadow .22s ease, border-color .22s ease, filter .2s ease;
-will-change:transform;
+transform-style:flat;
+transform:none !important;
+transition:box-shadow .18s ease, border-color .18s ease, filter .18s ease;
+will-change:auto;
 }
 
 .tilt3d::before{
@@ -254,6 +254,7 @@ pointer-events:none;
 background:radial-gradient(circle at var(--mx,50%) var(--my,50%), rgba(255,255,255,0.12), transparent 34%);
 mix-blend-mode:screen;
 opacity:.8;
+display:none;
 }
 
 .authCard h1{
@@ -1817,24 +1818,6 @@ box-shadow:
 0 28px 60px rgba(0,0,0,0.34),
 0 8px 24px rgba(255,77,106,0.11),
 inset 0 1px 0 rgba(255,255,255,0.05);
-}
-
-.module.active.tilt3d,
-.homeHero.tilt3d,
-.toolHero.tilt3d,
-.authCard.tilt3d,
-.teamCard.tilt3d,
-.nexusComposerCard.tilt3d,
-.nexusTray.tilt3d,
-.aegisDock.tilt3d,
-.topbar.tilt3d{
-transform:rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(18px);
-}
-
-.homeCard.tilt3d,
-.dashCard.tilt3d,
-.projectRow.tilt3d{
-transform:rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(12px);
 }
 
 h3{
