@@ -28,6 +28,8 @@ let API_BASE=savedApiBase||defaultApiBase;
 const API_TOKEN_KEY="osint_api_token";
 const SOUND_KEY="osint_sound_enabled";
 const GUIDE_KEY="osint_first_time_guide_seen_v1";
+const THEME_KEY="osint_theme_mode";
+const PROJECTS_KEY="osint_projects_v1";
 const REQUIRE_BACKEND=true;
 let activeTeam="blue";
 let currentUser=null;
@@ -51,6 +53,8 @@ let mapEvents=[];
 let mapBgImage=null;
 let mapBgLoaded=false;
 let oauthProviders={ google:false, github:false };
+let activeTheme=(localStorage.getItem(THEME_KEY)||"dark")==="light" ? "light" : "dark";
+let toolStateRegistry={};
 const MAP_BG_URL="https://upload.wikimedia.org/wikipedia/commons/8/80/World_map_-_low_resolution.svg";
 const WORLD_MAP_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500"><rect width="1200" height="500" fill="#d9dce2"/><g fill="#66aef6"><path d="M33 175l43-34 95-31 102 13 59 49 23 49-17 55-66 22-46 44-98-7-89-31-31-68z"/><path d="M250 342l58 44 34 69-18 115-58 62-43-58-22-83 13-82z"/><path d="M445 130l26-17 53-2 39 23-17 28-44 9-42-14z"/><path d="M500 189l44-28 77-13 51 39 8 49-34 50-56 9-44-24-22-50z"/><path d="M586 293l43 24 58 63 6 109-42 105-71-42-44-88 6-82z"/><path d="M670 167l88-24 132-10 165 23 88 65 17 60-38 47-118 53-165 8-134-33-58-70z"/><path d="M931 392l104-6 64 41 31 56-64 22-84-14-42-53z"/><path d="M1114 449l36 24 11 25-24 15-33-17-8-28z"/><path d="M1005 111l24-15 24 10 6 24-17 19-28-5z"/><path d="M892 158l22-14 17 6 7 15-7 16-20 7-16-8z"/><path d="M113 103l29-15 27 10 8 22-10 18-30 5-22-12z"/></g></svg>`;
 const MAP_NODES=[
@@ -265,6 +269,81 @@ wraps.forEach(wrap=>{
 });
 }
 
+const TOOL_UI_CONFIG={
+ip:{title:"IP Intelligence",description:"Resolve hosts, geo-locate IPs, enrich ISP context, and check live threat-feed hits.",outputId:"ipOutput",types:["IP","THREAT-INTEL"],accent:"info"},
+ports:{title:"Port Intelligence",description:"Review open ports, basic service exposure, and risk scoring from public internet data.",outputId:"portOutput",types:["PORTS"],accent:"warn"},
+nmap:{title:"Nmap Scan",description:"Collect passive port and fingerprint-style data with a safe fallback path for browser-based analysis.",outputId:"nmapOutput",types:["NMAP"],accent:"warn",confirmScope:true},
+domain:{title:"Domain Analysis",description:"Resolve the target and capture live DNS-based availability information.",outputId:"domainOutput",types:["DOMAIN"],accent:"info"},
+dns:{title:"DNS Lookup",description:"Auto-query core DNS record types and present a fast domain record snapshot.",outputId:"dnsOutput",types:["DNS"],accent:"info"},
+ssl:{title:"SSL Analyzer",description:"Inspect certificate health, SSL posture, and analyzer output for your target.",outputId:"sslOutput",types:["SSL"],accent:"safe"},
+breach:{title:"Breach Checker",description:"Check publicly exposed credential data and summarize the latest exposure signals.",outputId:"breachOutput",types:["BREACH"],accent:"warn"},
+surface:{title:"Attack Surface Monitor",description:"Map subdomains, ports, and exposure signals into a compact attack surface view.",outputId:"surfaceOutput",types:["ATTACK-SURFACE"],accent:"warn"},
+aithreat:{title:"AI Threat Analysis",description:"Combine asset discovery and heuristics into a fast risk summary for the target.",outputId:"aiThreatOutput",types:["AI-THREAT"],accent:"info"},
+intel:{title:"Threat Intel Feed",description:"Analyze IOC reputation, passive DNS, and analyst feedback from live intelligence sources.",outputId:"intelOutput",types:["IOC-REPUTATION","PASSIVE-DNS","INTEL-FEEDBACK","THREAT-INTEL"],accent:"warn"},
+darkweb:{title:"Dark Web Monitor",description:"Track leak signals and investigation pointers for emails, domains, and keywords.",outputId:"darkwebOutput",types:["DARKWEB-MONITOR"],accent:"warn"},
+multirecon:{title:"Multi-Target Recon",description:"Run the same recon flow across multiple targets and compare overall risk quickly.",outputId:"multiReconOutput",types:["MULTI-RECON"],accent:"info"},
+autobeast:{title:"Auto Recon AI",description:"Launch a one-click defensive pipeline and roll findings into reporting automatically.",outputId:"autoReconOutput",types:["AUTO-RECON","ATTACK-SURFACE","AI-THREAT","REPORT"],accent:"safe"},
+report:{title:"Report Generator",description:"Turn the latest findings into shareable HTML and PDF deliverables.",outputId:"reportOutput",types:["REPORT"],accent:"safe"},
+logs:{title:"Log Analyzer",description:"Parse raw log lines, extract error patterns, and estimate operational risk.",outputId:"logOutput",types:["LOG-ANALYZER"],accent:"warn"},
+wifi:{title:"WiFi Audit",description:"Assess nearby WiFi posture and flag weak configurations for defensive review.",outputId:"wifiOutput",types:["WIFI"],accent:"warn",confirmScope:true},
+packet:{title:"Packet Analyzer",description:"Summarize protocol and packet text patterns from pasted capture excerpts.",outputId:"packetOutput",types:["PACKET"],accent:"info"},
+threat:{title:"Threat Simulator",description:"Generate simulation notes and likely pathways for tabletop-style planning.",outputId:"threatOutput",types:["THREAT-SIM"],accent:"warn",confirmScope:true},
+leak:{title:"Website Leak Check",description:"Check web exposure indicators and leak-style references around a target site.",outputId:"leakOutput",types:["WEBSITE-LEAK"],accent:"warn",confirmScope:true},
+webvuln:{title:"Web Vulnerability Check",description:"Run passive web checks and surface likely weakness indicators safely.",outputId:"webVulnOutput",types:["WEB-VULN"],accent:"warn",confirmScope:true},
+recon:{title:"Recon Graph Engine",description:"Build a relationship view from subdomains, DNS records, and basic host context.",outputId:"reconOutput",types:["RECON-GRAPH"],accent:"info",confirmScope:true},
+username:{title:"Username Hunter",description:"Look for likely profile matches across a few major platforms.",outputId:"usernameOutput",types:["USERNAME-HUNTER"],accent:"info"},
+meta:{title:"Metadata Extractor",description:"Pull page title, description, and generator clues from public sites.",outputId:"metaOutput",types:["METADATA"],accent:"info"},
+stack:{title:"Tech Stack Detector",description:"Fingerprint probable frameworks and infrastructure from public HTML signals.",outputId:"stackOutput",types:["TECH-STACK"],accent:"info"},
+redrecon:{title:"One-Click Red Recon",description:"Run a full red-team recon workflow with scope confirmation and structured output.",outputId:"redReconOutput",types:["RED-ONECLICK","ATTACK-SURFACE","BREACH","THREAT-INTEL"],accent:"warn",confirmScope:true},
+vanta:{title:"Nexus Sentinel AI",description:"AI-assisted analysis, recent scan context, and admin command execution.",outputId:"vantaOutput",types:["AI-THREAT","ATTACK-SURFACE","REPORT"],accent:"info"}
+};
+
+const SIDEBAR_GROUPS={
+common:[
+  {title:"Workspace",modules:["home","projects","dashboard","history","account"]},
+  {title:"Monitoring",modules:["threatmeter","livemap","logs","report"]},
+  {title:"AI",modules:["vanta"]}
+],
+blue:[
+  {title:"Recon",modules:["ip","domain","dns","ssl","ports","nmap"]},
+  {title:"OSINT",modules:["dorks","osintdir","breach","surface","aithreat","intel","darkweb","multirecon","autobeast"]}
+],
+red:[
+  {title:"Operations",modules:["redrecon","recon","username","meta","stack","webvuln","leak","threat","packet","wifi","rtoolkit"]}
+]
+};
+
+const TOOL_RUNNERS={
+scanIP:{moduleId:"ip"},
+scanPorts:{moduleId:"ports"},
+scanDomain:{moduleId:"domain"},
+scanDNS:{moduleId:"dns"},
+scanNmap:{moduleId:"nmap",confirmScope:true},
+scanSSL:{moduleId:"ssl"},
+scanBreach:{moduleId:"breach"},
+scanSurface:{moduleId:"surface"},
+scanAIThreat:{moduleId:"aithreat"},
+scanDarkWebMonitor:{moduleId:"darkweb"},
+runMultiTargetRecon:{moduleId:"multirecon"},
+runAutoReconAI:{moduleId:"autobeast"},
+generateProfessionalReport:{moduleId:"report"},
+scanLogs:{moduleId:"logs"},
+scanReconGraph:{moduleId:"recon",confirmScope:true},
+scanUsername:{moduleId:"username"},
+scanMetadata:{moduleId:"meta"},
+scanStack:{moduleId:"stack"},
+runOneClickRedRecon:{moduleId:"redrecon",confirmScope:true},
+scanWebsiteLeak:{moduleId:"leak",confirmScope:true},
+scanWebVuln:{moduleId:"webvuln",confirmScope:true},
+scanWifiAudit:{moduleId:"wifi",confirmScope:true},
+runWifiAutoScan:{moduleId:"wifi",confirmScope:true},
+parseWifiScan:{moduleId:"wifi"},
+scanThreatSim:{moduleId:"threat",confirmScope:true},
+analyzePacketText:{moduleId:"packet"},
+runVantaWorkflow:{moduleId:"vanta"},
+sendVantaChat:{moduleId:"vanta",cooldown:false}
+};
+
 function applyFutureToolLabels(){
 const labels={
 home:"🏠 Home",
@@ -316,6 +395,277 @@ document.querySelectorAll(".homeCard").forEach(btn=>{
   const key=match?match[1]:"";
   if(labels[key]) btn.textContent=labels[key];
 });
+}
+
+function applyTheme(theme){
+activeTheme=theme==="light"?"light":"dark";
+document.body.setAttribute("data-theme",activeTheme);
+localStorage.setItem(THEME_KEY,activeTheme);
+let btn=document.getElementById("themeBtn");
+if(btn) btn.innerText=activeTheme==="light"?"DARK":"LIGHT";
+}
+
+function toggleTheme(){
+applyTheme(activeTheme==="light"?"dark":"light");
+}
+
+function getProjects(){
+try{
+return JSON.parse(localStorage.getItem(PROJECTS_KEY)||"[]");
+}catch(e){
+return [];
+}
+}
+
+function saveProjects(list){
+localStorage.setItem(PROJECTS_KEY,JSON.stringify(Array.isArray(list)?list:[]));
+}
+
+function clearProjectForm(){
+["projectNameInput","projectTargetInput","projectNotesInput"].forEach(id=>{
+  let el=document.getElementById(id);
+  if(el) el.value="";
+});
+let team=document.getElementById("projectTeamInput");
+if(team) team.value=activeTeam;
+}
+
+function renderProjects(){
+let out=document.getElementById("projectsOutput");
+if(!out) return;
+out.innerHTML="";
+let list=getProjects();
+if(!list.length){
+log(out,"No projects yet. Save a target to organize scans by client or domain.","warn");
+return;
+}
+list.forEach((item,idx)=>{
+  log(out,(idx+1)+". "+item.name+" | "+item.target+" | "+String(item.team||"blue").toUpperCase(),"good");
+  if(item.notes) log(out,"  "+item.notes);
+});
+}
+
+function saveProject(){
+let name=(document.getElementById("projectNameInput")?.value||"").trim();
+let target=(document.getElementById("projectTargetInput")?.value||"").trim();
+let notes=(document.getElementById("projectNotesInput")?.value||"").trim();
+let team=(document.getElementById("projectTeamInput")?.value||activeTeam||"blue").trim();
+let out=document.getElementById("projectsOutput");
+if(out) out.innerHTML="";
+if(!name || !target){
+if(out) log(out,"Project name and target are required.","warn");
+return;
+}
+let list=getProjects().filter(x=>String(x.name).toLowerCase()!==name.toLowerCase());
+list.unshift({name,target,notes,team,updatedAt:new Date().toLocaleString()});
+saveProjects(list.slice(0,50));
+if(out) log(out,"Project saved for "+target,"good");
+renderProjects();
+}
+
+function organizeSidebar(){
+let sidebar=document.getElementById("sidebar");
+if(!sidebar || sidebar.dataset.grouped==="1") return;
+let brand=sidebar.querySelector(".brand");
+let brandSub=sidebar.querySelector(".brandSub");
+let buttons=Array.from(sidebar.querySelectorAll("button[data-module]"));
+buttons.forEach(btn=>btn.remove());
+let frag=document.createDocumentFragment();
+let makeSection=(title,mods,extraClass)=>{
+  let available=mods.map(m=>buttons.find(b=>b.dataset.module===m)).filter(Boolean);
+  if(!available.length) return null;
+  let section=document.createElement("div");
+  section.className="sidebarSection "+(extraClass||"");
+  let head=document.createElement("button");
+  head.className="sidebarSectionToggle";
+  head.type="button";
+  head.innerHTML="<span>"+title+"</span><span class='sidebarChevron'>+</span>";
+  let body=document.createElement("div");
+  body.className="sidebarSectionBody";
+  available.forEach(btn=>body.appendChild(btn));
+  head.onclick=()=>{
+    let open=!section.classList.contains("open");
+    section.classList.toggle("open",open);
+  };
+  section.appendChild(head);
+  section.appendChild(body);
+  section.classList.add("open");
+  return section;
+};
+  sidebar.innerHTML="";
+  if(brand) sidebar.appendChild(brand);
+  if(brandSub) sidebar.appendChild(brandSub);
+  let groups=[...SIDEBAR_GROUPS.common,...(activeTeam==="red"?SIDEBAR_GROUPS.red:SIDEBAR_GROUPS.blue)];
+  groups.forEach(group=>{
+    let sec=makeSection(group.title,group.modules,group.title==="AI"?"adminOnly":"");
+    if(sec) frag.appendChild(sec);
+  });
+  let adminSec=makeSection("Admin",["admin"],"adminOnly");
+  if(adminSec) frag.appendChild(adminSec);
+  sidebar.appendChild(frag);
+  sidebar.dataset.grouped="1";
+  updateSidebarAccessState();
+}
+
+function updateSidebarAccessState(){
+let isAdmin=backendReady ? (currentUser===AUTH_USER && currentRole==="admin") : false;
+document.querySelectorAll(".sidebar .adminOnly").forEach(el=>{
+  el.hidden=!isAdmin;
+});
+}
+
+function getToolHistoryItems(moduleId,items){
+let cfg=TOOL_UI_CONFIG[moduleId];
+if(!cfg || !Array.isArray(items)) return [];
+let types=new Set(cfg.types||[]);
+return items.filter(item=>types.has(String(item.type||"")));
+}
+
+async function loadRecentToolHistory(moduleId,limit){
+let items=await loadHistoryForDashboard();
+return getToolHistoryItems(moduleId,items).slice(0,limit||5);
+}
+
+async function renderToolMiniHistory(moduleId){
+let host=document.querySelector(`#${moduleId} .toolMiniHistory`);
+if(!host) return;
+host.innerHTML="";
+let items=await loadRecentToolHistory(moduleId,5);
+if(!items.length){
+  let div=document.createElement("div");
+  div.className="toolMiniEmpty";
+  div.innerText="No recent scans for this tool yet.";
+  host.appendChild(div);
+  return;
+}
+items.forEach(item=>{
+  let row=document.createElement("div");
+  row.className="toolMiniRow "+(item.status==="OK"?"good":item.status==="WARN"?"warn":"bad");
+  row.innerText="["+(item.time||"n/a")+"] "+(item.target||"target")+" | "+(item.status||"N/A");
+  host.appendChild(row);
+});
+}
+
+function exportToolOutput(moduleId,format){
+let cfg=TOOL_UI_CONFIG[moduleId];
+let output=document.getElementById(cfg?.outputId||"");
+if(!output) return;
+let text=output.innerText.trim();
+if(!text) return;
+if(format==="copy"){
+  navigator.clipboard.writeText(text).catch(()=>{});
+  return;
+}
+let blob;
+let filename=moduleId+"-result";
+if(format==="json"){
+  blob=new Blob([JSON.stringify({module:moduleId,generatedAt:new Date().toISOString(),text},null,2)],{type:"application/json;charset=utf-8"});
+  filename+=".json";
+}else{
+  let csv="line\n"+text.split(/\r?\n/).map(line=>`"${line.replace(/"/g,'""')}"`).join("\n");
+  blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
+  filename+=".csv";
+}
+let a=document.createElement("a");
+let url=URL.createObjectURL(blob);
+a.href=url;
+a.download=filename;
+document.body.appendChild(a);
+a.click();
+setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); },0);
+}
+
+function ensureToolChrome(moduleId){
+let module=document.getElementById(moduleId);
+let cfg=TOOL_UI_CONFIG[moduleId];
+if(!module || !cfg || module.dataset.toolChrome==="1") return;
+let title=module.querySelector("h3");
+if(title){
+  let hero=document.createElement("div");
+  hero.className="toolHero toolHero-"+(cfg.accent||"info");
+  hero.innerHTML="<div class='toolHeroText'><div class='toolHeroEyebrow'>"+cfg.title+"</div><p>"+cfg.description+"</p></div><div class='toolRunState' data-module-state='"+moduleId+"'><span class='toolRunDot'></span><span class='toolRunText'>Ready</span><div class='toolRunBar'><span></span></div></div>";
+  title.insertAdjacentElement("afterend",hero);
+}
+let output=document.getElementById(cfg.outputId);
+if(output){
+  let toolbar=document.createElement("div");
+  toolbar.className="toolToolbar";
+  toolbar.innerHTML="<button onclick=\"exportToolOutput('"+moduleId+"','copy')\">Copy</button><button onclick=\"exportToolOutput('"+moduleId+"','json')\">Download JSON</button><button onclick=\"exportToolOutput('"+moduleId+"','csv')\">Download CSV</button>";
+  output.insertAdjacentElement("beforebegin",toolbar);
+  let history=document.createElement("div");
+  history.className="toolMiniHistory";
+  output.insertAdjacentElement("afterend",history);
+}
+  module.dataset.toolChrome="1";
+}
+
+function setToolRunState(moduleId,state,text){
+let box=document.querySelector(`[data-module-state="${moduleId}"]`);
+if(!box) return;
+box.classList.remove("loading","success","error");
+if(state) box.classList.add(state);
+let textEl=box.querySelector(".toolRunText");
+if(textEl) textEl.innerText=text||"Ready";
+let bar=box.querySelector(".toolRunBar span");
+if(bar){
+  if(state==="loading"){
+    bar.style.width="88%";
+  }else if(state==="success"){
+    bar.style.width="100%";
+  }else if(state==="error"){
+    bar.style.width="100%";
+  }else{
+    bar.style.width="0%";
+  }
+}
+}
+
+function installToolEnhancements(){
+Object.keys(TOOL_UI_CONFIG).forEach(moduleId=>ensureToolChrome(moduleId));
+}
+
+function installToolWrappers(){
+Object.keys(TOOL_RUNNERS).forEach(name=>{
+  let original=window[name];
+  if(typeof original!=="function" || original.__wrappedToolRunner) return;
+  let cfg=TOOL_RUNNERS[name];
+  let wrapped=async function(...args){
+    let moduleId=cfg.moduleId;
+    let now=Date.now();
+    let state=toolStateRegistry[moduleId]||{lastRun:0};
+    if(cfg.cooldown!==false && now-state.lastRun<5000){
+      let out=document.getElementById(TOOL_UI_CONFIG[moduleId]?.outputId||"");
+      if(out) log(out,"Please wait "+Math.ceil((5000-(now-state.lastRun))/1000)+"s before running this again.","warn");
+      return;
+    }
+    if(cfg.confirmScope){
+      let confirmed=window.confirm("Confirm you have authorization and approved scope before running this tool.");
+      if(!confirmed) return;
+    }
+    state.lastRun=now;
+    toolStateRegistry[moduleId]=state;
+    setToolRunState(moduleId,"loading","Running...");
+    try{
+      let result=await original.apply(this,args);
+      setToolRunState(moduleId,"success","Completed");
+      renderToolMiniHistory(moduleId);
+      if(moduleId==="dashboard" || moduleId==="threatmeter") renderDashboard();
+      return result;
+    }catch(e){
+      let out=document.getElementById(TOOL_UI_CONFIG[moduleId]?.outputId||"");
+      if(out && !out.innerText.trim()) log(out,e.message||"Scan failed.","bad");
+      setToolRunState(moduleId,"error","Failed");
+      throw e;
+    }finally{
+      setTimeout(()=>{
+        let current=document.querySelector(`[data-module-state="${moduleId}"]`);
+        if(current && !current.classList.contains("loading")) setToolRunState(moduleId,"","Ready");
+      },2200);
+    }
+  };
+  wrapped.__wrappedToolRunner=true;
+  window[name]=wrapped;
+ });
 }
 
 function setCurrentAccountMeta(user){
@@ -711,6 +1061,13 @@ if(dns.Response && dns.Response.Answer && dns.Response.Answer.length) return dns
 throw new Error("could not resolve domain to IPv4");
 }
 
+function updateHomeOverview(){
+let backend=document.getElementById("homeBackendState");
+if(backend) backend.innerText=backendReady?"Connected":"Offline";
+let team=document.getElementById("homeTeamState");
+if(team) team.innerText=activeTeam==="red"?"Red Team":"Blue Team";
+}
+
 function showModule(id){
 document.querySelectorAll(".module").forEach(m=>m.classList.remove("active"));
 let target=document.getElementById(id);
@@ -740,6 +1097,8 @@ if(id==="dashboard" || id==="threatmeter") renderDashboard();
 if(id==="admin") refreshAdminPanel();
 if(id==="vanta") refreshVantaStatus();
 if(id==="osintdir") renderOsintDirectory();
+if(id==="projects") renderProjects();
+if(TOOL_UI_CONFIG[id]) renderToolMiniHistory(id);
 if(id==="intel"){
 refreshThreatIntelFeeds(true);
 if(lastIntelAnalysis.indicator) renderIntelFeedbackSummary(lastIntelAnalysis.indicator);
@@ -1119,6 +1478,11 @@ let isAdmin=backendReady ? (currentUser===AUTH_USER && currentRole==="admin") : 
 document.querySelectorAll(".adminOnly").forEach(el=>{
 el.hidden=!isAdmin;
 });
+let sidebar=document.getElementById("sidebar");
+if(sidebar) sidebar.dataset.grouped="0";
+organizeSidebar();
+updateSidebarAccessState();
+updateHomeOverview();
 syncAegisDockVisibility();
 
 let active=document.querySelector(".module.active");
@@ -1166,6 +1530,8 @@ teamScreen.classList.add("hidden");
 appLayout.classList.add("locked");
 setCurrentAccountMeta({});
 }
+updateSidebarAccessState();
+updateHomeOverview();
 }
 
 function setOAuthButtonsState(){
@@ -1987,12 +2353,22 @@ return;
 appendVantaChat("user",text);
 if(input) input.value="";
 try{
-let context=vantaLastWorkflow?JSON.stringify({
-target:vantaLastWorkflow.target,
-team:vantaLastWorkflow.team,
-risk:vantaLastWorkflow.risk,
-selections:vantaLastWorkflow.selections
-}):"";
+let historyContext=(await loadHistoryForDashboard()).slice(0,8).map(item=>({
+time:item.time,
+type:item.type,
+target:item.target,
+status:item.status,
+detail:item.detail
+}));
+let context=JSON.stringify({
+latestWorkflow:vantaLastWorkflow?{
+  target:vantaLastWorkflow.target,
+  team:vantaLastWorkflow.team,
+  risk:vantaLastWorkflow.risk,
+  selections:vantaLastWorkflow.selections
+}:null,
+recentScans:historyContext
+});
 let data=await apiRequest("/admin/ai/chat",{method:"POST",body:{message:text,context}});
 if(data.workflow) vantaLastWorkflow=data.workflow;
 appendVantaChat("assistant",data.reply||`${data.botName||vantaBotName} responded.`,data.mode==="command"?"good":"");
@@ -3887,12 +4263,18 @@ addHistory("TECH-STACK",normalizeHost(input),"FAIL","network/CORS/API issue");
 
 async function bootstrap(){
 setAuthMode("login");
+applyTheme(activeTheme);
 applyFutureToolLabels();
 initMatrixRain();
 syncNexusModulePills();
 syncNexusIdentity();
+organizeSidebar();
+installToolEnhancements();
+installToolWrappers();
 showModule("home");
 initOsintCategories();
+renderProjects();
+updateHomeOverview();
 syncMobileSidebar();
 window.addEventListener("resize",syncMobileSidebar);
 const sb=document.getElementById("soundBtn");

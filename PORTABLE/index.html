@@ -95,6 +95,7 @@
     <h2 class="brand">RED TEAM</h2>
     <div class="brandSub">offensive osint console</div>
     <button data-module="home" onclick="showModule('home')">Home</button>
+    <button data-module="projects" onclick="showModule('projects')">Projects</button>
     <button data-module="dashboard" class="blueOnly" onclick="showModule('dashboard')">Dashboard</button>
     <button data-module="ip" class="blueOnly" onclick="showModule('ip')">IP Intel</button>
     <button data-module="ports" class="blueOnly" onclick="showModule('ports')">Port Scan</button>
@@ -139,6 +140,7 @@
       <div class="topRight">
         <span id="currentUserLabel" class="clock"></span>
         <button class="topBtn" onclick="toggleSound()" id="soundBtn">SOUND ON</button>
+        <button class="topBtn" onclick="toggleTheme()" id="themeBtn">LIGHT</button>
         <button class="topBtn" onclick="openFirstTimeGuide(true)">GUIDE</button>
         <button class="topBtn" onclick="openTeamSelector()">TEAM</button>
         <button class="topBtn" onclick="toggleSidebar()">MENU</button>
@@ -148,7 +150,42 @@
 
     <div id="home" class="module active">
       <h3>Home</h3>
+      <div class="homeHero">
+        <div class="homeHeroText">
+          <div class="homeHeroEyebrow">Security Operations Platform</div>
+          <h2>Everything you need for recon, monitoring, and reporting in one workspace.</h2>
+          <p>Start with a quick scan, organize targets into projects, or jump into Nexus for guided analysis using the latest scan context.</p>
+          <div class="homeHeroActions">
+            <button class="nexusPrimaryBtn" onclick="showModule(activeTeam==='red' ? 'redrecon' : 'dashboard')">Quick Start</button>
+            <button class="nexusGhostBtn" onclick="showModule('projects')">Open Projects</button>
+            <button class="nexusGhostBtn adminOnly" onclick="showModule('vanta')">Open Nexus</button>
+          </div>
+        </div>
+        <div class="homeHeroStatus">
+          <div class="homeStatusCard">
+            <span class="homeStatusLabel">Platform</span>
+            <strong>Online</strong>
+          </div>
+          <div class="homeStatusCard">
+            <span class="homeStatusLabel">Backend</span>
+            <strong id="homeBackendState">Checking...</strong>
+          </div>
+          <div class="homeStatusCard">
+            <span class="homeStatusLabel">Mode</span>
+            <strong id="homeTeamState">Blue Team</strong>
+          </div>
+        </div>
+      </div>
+      <div class="gettingStartedBanner">
+        <div class="gettingStartedTitle">Getting Started</div>
+        <div class="gettingStartedSteps">
+          <span>1. Create or select a project target</span>
+          <span>2. Run a scan and review live results</span>
+          <span>3. Export findings or ask Nexus for analysis</span>
+        </div>
+      </div>
       <div class="homeGrid">
+        <button class="homeCard" onclick="showModule('projects')">Projects</button>
         <button class="homeCard blueOnly" onclick="showModule('ip')">IP Intel</button>
         <button class="homeCard blueOnly" onclick="showModule('ports')">Port Scan</button>
         <button class="homeCard blueOnly" onclick="showModule('nmap')">Nmap Scan</button>
@@ -184,6 +221,24 @@
         <button class="homeCard redOnly" onclick="showModule('history')">History</button>
         <button class="homeCard adminOnly" onclick="showModule('vanta')">Nexus Sentinel AI</button>
       </div>
+    </div>
+
+    <div id="projects" class="module">
+      <h3>Projects</h3>
+      <div class="projectComposer">
+        <input id="projectNameInput" placeholder="Project name *">
+        <input id="projectTargetInput" placeholder="Primary target domain/IP *">
+        <select id="projectTeamInput">
+          <option value="blue">Blue Team</option>
+          <option value="red">Red Team</option>
+        </select>
+      </div>
+      <textarea id="projectNotesInput" placeholder="Notes, scope, client, investigation context..."></textarea>
+      <div class="dorkActions">
+        <button onclick="saveProject()">SAVE PROJECT</button>
+        <button class="clearBtn" onclick="clearProjectForm()">CLEAR</button>
+      </div>
+      <div id="projectsOutput" class="terminal"></div>
     </div>
 
     <div id="dashboard" class="module blueOnly">
