@@ -20,6 +20,7 @@ const ADMIN_PASS = process.env.ADMIN_PASS || (IS_PROD ? "" : DEFAULT_ADMIN_PASS)
 const DATABASE_URL = process.env.DATABASE_URL || "";
 const BCRYPT_ROUNDS = Math.max(10, Number(process.env.BCRYPT_ROUNDS || 12) || 12);
 const BACKEND_PUBLIC_URL = process.env.BACKEND_PUBLIC_URL || `http://localhost:${APP_PORT}`;
+const FRONTEND_PUBLIC_URL = process.env.FRONTEND_PUBLIC_URL || BACKEND_PUBLIC_URL;
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || "";
 const GITHUB_CLIENT_ID = process.env.GITHUB_CLIENT_ID || "";
@@ -875,11 +876,11 @@ function consumeOAuthState(provider, state) {
 }
 
 function oauthFailureRedirect(message) {
-  return `${BACKEND_PUBLIC_URL}/index.html?oauth_error=${encodeURIComponent(message)}`;
+  return `${FRONTEND_PUBLIC_URL}/index.html?oauth_error=${encodeURIComponent(message)}`;
 }
 
 function oauthSuccessRedirect(token) {
-  return `${BACKEND_PUBLIC_URL}/index.html?oauth=1&token=${encodeURIComponent(token)}`;
+  return `${FRONTEND_PUBLIC_URL}/index.html?oauth=1&token=${encodeURIComponent(token)}`;
 }
 
 async function ensureUniqueUsername(baseName) {

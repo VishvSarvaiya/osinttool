@@ -8,6 +8,7 @@ Unified Blue Team and Red Team (safe simulation) web platform with a frontend co
 - PostgreSQL-backed persistence for users, login logs, and history
 - Admin DB view with per-user last login and session activity timeline
 - Deploy-ready configuration for Render
+- Netlify-ready frontend proxy configuration
 
 ## Project Structure
 - PORTABLE: frontend application (HTML, CSS, JS)
@@ -21,6 +22,7 @@ Unified Blue Team and Red Team (safe simulation) web platform with a frontend co
 - Database: PostgreSQL (pg driver)
 - Auth/Security: JWT, bcrypt, helmet, cors, express-rate-limit
 - Deployment: GitHub + Render
+- Optional frontend hosting: Netlify + Render backend
 
 ## Key Features
 
@@ -83,6 +85,7 @@ Health check:
 - ADMIN_PASS
 - CORS_ORIGINS
 - BACKEND_PUBLIC_URL
+- FRONTEND_PUBLIC_URL
 
 Optional:
 - BCRYPT_ROUNDS
@@ -112,6 +115,25 @@ Google and GitHub sign-in are optional. To enable them:
    - GitHub: `https://your-domain/api/oauth/github/callback`
 3. Add the client ID and client secret values to backend environment variables.
 4. Set `BACKEND_PUBLIC_URL` to your live backend/frontend URL.
+
+## Deploy Frontend to Netlify
+Use Netlify for the frontend and keep Render for the backend.
+
+Repository support already included:
+- `netlify.toml` publishes the `PORTABLE` folder
+- `/api/*` is proxied to `https://osint-redteam.onrender.com/api/*`
+- SPA routes fall back to `index.html`
+
+Backend settings for this setup:
+- `BACKEND_PUBLIC_URL=https://osint-redteam.onrender.com`
+- `FRONTEND_PUBLIC_URL=https://your-site.netlify.app`
+- `CORS_ORIGINS=https://your-site.netlify.app,https://osint-redteam.onrender.com`
+
+OAuth for Netlify frontend:
+- Google callback: `https://osint-redteam.onrender.com/api/oauth/google/callback`
+- GitHub callback: `https://osint-redteam.onrender.com/api/oauth/github/callback`
+
+After OAuth succeeds, the backend redirects back to `FRONTEND_PUBLIC_URL`.
 
 ## Deploy to Render
 1. Push repository to GitHub.
