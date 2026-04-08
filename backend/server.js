@@ -1301,6 +1301,37 @@ app.get("/api/history", authRequired, asyncWrap(async (req, res) => {
   res.json({ ok: true, items: rows });
 }));
 
+app.get("/api/dashboard/stats", authRequired, asyncWrap(async (req, res) => {
+  const counts = await one(
+    `SELECT
+       COUNT(*)::int AS total,
+       COUNT(*) FILTER (WHERE status='OK')::int AS ok,
+       COUNT(*) FILTER (WHERE status='WARN')::int AS warn,
+       COUNT(*) FILTER (WHERE status='FAIL')::int AS fail
+     FROM scan_history
+     WHERE user_id=$1`,
+    [req.user.id]
+  );
+  const { rows: recent } = await q(
+    `SELECT time,type,target,status,detail,created_at
+     FROM scan_history
+     WHERE user_id=$1
+     ORDER BY id DESC
+     LIMIT 12`,
+    [req.user.id]
+  );
+  res.json({
+    ok: true,
+    counts: {
+      total: Number(counts?.total || 0),
+      ok: Number(counts?.ok || 0),
+      warn: Number(counts?.warn || 0),
+      fail: Number(counts?.fail || 0)
+    },
+    recent
+  });
+}));
+
 app.post("/api/history", authRequired, asyncWrap(async (req, res) => {
   const time = String(req.body.time || new Date().toLocaleString());
   const type = String(req.body.type || "").slice(0, 60);

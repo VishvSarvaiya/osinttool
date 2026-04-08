@@ -1021,15 +1021,38 @@ return Math.max(0,Math.min(100,Math.round(score)));
 }
 
 async function renderDashboard(){
-let items=await loadHistoryForDashboard();
-let total=items.length;
-let ok=items.filter(x=>x.status==="OK").length;
-let warn=items.filter(x=>x.status==="WARN").length;
-let fail=items.filter(x=>x.status==="FAIL").length;
+ let items=[];
+ let total=0;
+ let ok=0;
+ let warn=0;
+ let fail=0;
 
-let totalEl=document.getElementById("dashTotal");
-let okEl=document.getElementById("dashOk");
-let warnEl=document.getElementById("dashWarn");
+ if(backendReady && currentUser){
+ try{
+ let data=await apiRequest("/dashboard/stats");
+ items=Array.isArray(data.recent)?data.recent:[];
+ total=Number(data.counts?.total||0);
+ ok=Number(data.counts?.ok||0);
+ warn=Number(data.counts?.warn||0);
+ fail=Number(data.counts?.fail||0);
+ }catch(e){
+ items=await loadHistoryForDashboard();
+ total=items.length;
+ ok=items.filter(x=>x.status==="OK").length;
+ warn=items.filter(x=>x.status==="WARN").length;
+ fail=items.filter(x=>x.status==="FAIL").length;
+ }
+ }else{
+ items=await loadHistoryForDashboard();
+ total=items.length;
+ ok=items.filter(x=>x.status==="OK").length;
+ warn=items.filter(x=>x.status==="WARN").length;
+ fail=items.filter(x=>x.status==="FAIL").length;
+ }
+
+ let totalEl=document.getElementById("dashTotal");
+ let okEl=document.getElementById("dashOk");
+ let warnEl=document.getElementById("dashWarn");
 let failEl=document.getElementById("dashFail");
 let metaEl=document.getElementById("dashMeta");
 let recentEl=document.getElementById("dashRecent");
@@ -1050,10 +1073,10 @@ metaEl.innerText="Last: "+(last.type||"SCAN")+" on "+(last.target||"target")+" a
 
 if(recentEl){
 recentEl.innerHTML="";
-if(!items.length){
-log(recentEl,"No activity yet.","warn");
-}else{
-items.slice(0,8).forEach(item=>{
+  if(!items.length){
+  log(recentEl,"No activity yet.","warn");
+  }else{
+  items.slice(0,8).forEach(item=>{
 let cls=item.status==="OK"?"good":(item.status==="WARN"?"warn":"bad");
 log(recentEl,"["+(item.time||"n/a")+"] "+(item.type||"SCAN")+" -> "+(item.target||"target")+" ["+(item.status||"N/A")+"]",cls);
 if(item.detail) log(recentEl,"  "+item.detail);
