@@ -69,6 +69,32 @@ const ALLOWED_ORIGINS = Array.from(new Set([
   originFromUrl(FRONTEND_PUBLIC_URL)
 ].filter(Boolean)));
 
+function isTrustedPreviewOrigin(origin) {
+  try {
+    const target = new URL(String(origin || "").trim());
+    const host = String(target.hostname || "").toLowerCase();
+    const front = new URL(FRONTEND_PUBLIC_URL);
+    const frontHost = String(front.hostname || "").toLowerCase();
+    if (!host || !frontHost) return false;
+    if (host === frontHost) return true;
+
+    if (frontHost.endsWith(".vercel.app")) {
+      const projectName = frontHost.split(".")[0];
+      if (!projectName) return false;
+      return host.endsWith(".vercel.app") && host.startsWith(projectName + "-");
+    }
+
+    if (frontHost.endsWith(".netlify.app")) {
+      const siteName = frontHost.split(".")[0];
+      if (!siteName) return false;
+      return host === frontHost || host.endsWith("--" + siteName + ".netlify.app");
+    }
+    return false;
+  } catch (_e) {
+    return false;
+  }
+}
+
 function resendEnabled() {
   return !!RESEND_API_KEY;
 }
@@ -1050,6 +1076,7 @@ app.use(cors({
   origin(origin, cb) {
     if (!origin) return cb(null, true);
     if (ALLOWED_ORIGINS.includes(origin)) return cb(null, true);
+    if (isTrustedPreviewOrigin(origin)) return cb(null, true);
     if (!IS_PROD && isLocalDevOrigin(origin)) return cb(null, true);
     return cb(new Error("CORS blocked"));
   }
