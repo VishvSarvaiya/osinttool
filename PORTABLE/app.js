@@ -7,6 +7,13 @@ const USERS_KEY="osint_users_v1";
 const SESSION_KEY="osint_session_user";
 const isWebContext = window.location.protocol === "http:" || window.location.protocol === "https:";
 const defaultApiBase = isWebContext ? (window.location.origin + "/api") : "http://localhost:8787/api";
+const KNOWN_BACKEND_API_FALLBACKS = [];
+if (isWebContext) {
+  const host = String(window.location.hostname || "").toLowerCase();
+  if (host.endsWith(".vercel.app") || host.endsWith(".netlify.app")) {
+    KNOWN_BACKEND_API_FALLBACKS.push("https://osint-redteam.onrender.com/api");
+  }
+}
 let savedApiBase = localStorage.getItem("osint_api_base") || "";
 if (isWebContext && /localhost:8787\/api/i.test(savedApiBase)) {
 savedApiBase = "";
@@ -14,8 +21,9 @@ localStorage.removeItem("osint_api_base");
 }
 if (isWebContext && savedApiBase) {
 try {
+  const isKnownFallback = KNOWN_BACKEND_API_FALLBACKS.includes(savedApiBase);
   const savedOrigin = new URL(savedApiBase, window.location.origin).origin;
-  if (savedOrigin !== window.location.origin) {
+  if (!isKnownFallback && savedOrigin !== window.location.origin) {
     savedApiBase = "";
     localStorage.removeItem("osint_api_base");
   }
@@ -140,6 +148,7 @@ try{
 }
 
 async function wakeBackendIfNeeded(){
+const candidateBases = Array.from(new Set([API_BASE, defaultApiBase, ...KNOWN_BACKEND_API_FALLBACKS].filter(Boolean)));
 setBackendWakeOverlay(true,"Connecting operations backend...","Waking the secure service. This can take a few seconds on free hosting.","Attempt 1 / "+BACKEND_WAKE_RETRIES);
 for(let attempt=1; attempt<=BACKEND_WAKE_RETRIES; attempt++){
   setBackendWakeOverlay(
@@ -150,13 +159,22 @@ for(let attempt=1; attempt<=BACKEND_WAKE_RETRIES; attempt++){
       : "The backend is still starting. We are retrying automatically.",
     "Attempt "+attempt+" / "+BACKEND_WAKE_RETRIES
   );
-  let ok=await probeHealth(API_BASE);
-  if(!ok && isWebContext && API_BASE!==defaultApiBase){
-    API_BASE=defaultApiBase;
-    localStorage.removeItem("osint_api_base");
-    ok=await probeHealth(API_BASE);
+  let connectedBase="";
+  for(const base of candidateBases){
+    let ok=await probeHealth(base);
+    if(ok){
+      connectedBase=base;
+      break;
+    }
   }
-  if(ok){
+  if(connectedBase){
+    API_BASE=connectedBase;
+    if(isWebContext && connectedBase===defaultApiBase){
+      localStorage.removeItem("osint_api_base");
+    }
+    if(isWebContext && connectedBase!==defaultApiBase){
+      localStorage.setItem("osint_api_base",connectedBase);
+    }
     setBackendWakeOverlay(true,"Backend connected","Secure services are online. Loading your workspace...","Connection established");
     await delay(350);
     setBackendWakeOverlay(false);
