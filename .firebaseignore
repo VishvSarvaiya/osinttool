@@ -1,0 +1,13 @@
+# Firebase cache/config
+.firebase/
+
+# Git / docs
+.git/
+.github/
+docs/
+
+# Backend source is deployed separately
+backend/
+
+# Node dependencies
+**/node_modules/**

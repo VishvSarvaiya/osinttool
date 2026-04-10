@@ -128,6 +128,14 @@ Recommended setup:
    - `FRONTEND_PUBLIC_URL=https://your-frontend-domain.com`
    - `CORS_ORIGINS=https://your-frontend-domain.com`
 
+Quick commands:
+```powershell
+npm install -g firebase-tools
+firebase login
+firebase use --add
+firebase deploy --only hosting
+```
+
 ## Security Highlights
 - Password hashing with bcrypt
 - JWT-based auth middleware
