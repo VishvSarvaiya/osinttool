@@ -3,3 +3,6 @@ backend/data/*.db
 backend/data/*.db-*
 node_modules/
 backend/node_modules/
+.firebase/
+.agents/
+skills-lock.json
