@@ -7,15 +7,11 @@ Unified Blue Team and Red Team (safe simulation) web platform with a frontend co
 - Security-focused scan and intelligence modules
 - PostgreSQL-backed persistence for users, login logs, and history
 - Admin DB view with per-user last login and session activity timeline
-- Deploy-ready configuration for Railway backend
-- Deploy-ready configuration for Vercel frontend
-- Netlify-ready frontend proxy configuration
+- Deployment-agnostic setup (host anywhere)
 
 ## Project Structure
 - PORTABLE: frontend application (HTML, CSS, JS)
 - backend: Node.js/Express backend APIs and PostgreSQL integration
-- vercel.json: Vercel frontend rewrites
-- railway.toml, nixpacks.toml: Railway backend deployment config
 - START-OSINT.bat, START-OSINT-HIDDEN.vbs: local startup helpers
 
 ## Technology Stack
@@ -23,8 +19,7 @@ Unified Blue Team and Red Team (safe simulation) web platform with a frontend co
 - Backend: Node.js + Express
 - Database: PostgreSQL (pg driver)
 - Auth/Security: JWT, bcrypt, helmet, cors, express-rate-limit
-- Deployment: GitHub + Vercel (frontend) + Railway (backend)
-- Optional frontend hosting: Netlify + Railway backend
+- Deployment: Any static host + any Node host + PostgreSQL
 
 ## Key Features
 
@@ -118,51 +113,20 @@ Google and GitHub sign-in are optional. To enable them:
 3. Add the client ID and client secret values to backend environment variables.
 4. Set `BACKEND_PUBLIC_URL` to your live backend/frontend URL.
 
-## Deploy Frontend to Netlify
-Use Netlify for the frontend and Railway for the backend.
+## Deploy with Firebase
+Use Firebase Hosting for frontend and Firebase Functions/Cloud Run (or any Node host) for backend.
 
-Repository support already included:
-- `netlify.toml` publishes the `PORTABLE` folder
-- `/api/*` is proxied to `https://osint-redteam-production.up.railway.app/api/*`
-- SPA routes fall back to `index.html`
-
-Backend settings for this setup:
-- `BACKEND_PUBLIC_URL=https://osint-redteam-production.up.railway.app`
-- `FRONTEND_PUBLIC_URL=https://your-site.netlify.app`
-- `CORS_ORIGINS=https://your-site.netlify.app,https://osint-redteam-production.up.railway.app`
-
-Important:
-- use exact origins only
-- do not add a trailing slash
-- if you use a Netlify preview/deploy-preview URL, add that exact preview origin too
-
-OAuth for Netlify frontend:
-- Google callback: `https://osint-redteam-production.up.railway.app/api/oauth/google/callback`
-- GitHub callback: `https://osint-redteam-production.up.railway.app/api/oauth/github/callback`
-
-After OAuth succeeds, the backend redirects back to `FRONTEND_PUBLIC_URL`.
-
-## Deploy Backend to Railway
-1. Push repository to GitHub.
-2. Create Railway service from this repo.
-3. Keep root deployment defaults (the included `railway.toml` and `nixpacks.toml` handle backend startup from repo root).
-4. Set production environment variables in Railway dashboard:
-   - `DATABASE_URL` (Supabase Postgres URI)
+Recommended setup:
+1. Host `PORTABLE` as your frontend.
+2. Deploy backend API from `backend`.
+3. Configure frontend to call your API at `https://api.your-domain.com/api`.
+4. Set backend env vars:
+   - `DATABASE_URL`
    - `JWT_SECRET`
    - `ADMIN_PASS`
-   - `BACKEND_PUBLIC_URL=https://osint-redteam-production.up.railway.app`
-   - `FRONTEND_PUBLIC_URL=https://osinttool.vercel.app`
-   - `CORS_ORIGINS=https://osinttool.vercel.app,https://osint-redteam-production.up.railway.app`
-5. Deploy latest main branch commit.
-
-## Deploy Frontend to Vercel
-1. Import GitHub repo to Vercel.
-2. Keep root as `./`.
-3. Ensure `vercel.json` is present in repo root.
-4. Deploy.
-
-Live URL example:
-- https://osint-redteam-production.up.railway.app/
+   - `BACKEND_PUBLIC_URL=https://api.your-domain.com`
+   - `FRONTEND_PUBLIC_URL=https://your-frontend-domain.com`
+   - `CORS_ORIGINS=https://your-frontend-domain.com`
 
 ## Security Highlights
 - Password hashing with bcrypt
@@ -218,7 +182,7 @@ $env:Path += ";C:\Program Files\nodejs"
 ### Admin DB buttons show backend not connected
 - Ensure backend is running
 - Check local: `http://localhost:8787/api/health`
-- Check production: `https://osint-redteam-production.up.railway.app/api/health`
+- Check production: `https://api.your-domain.com/api/health`
 - Reload frontend and login again
 
 ### Live map not visible

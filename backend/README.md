@@ -60,19 +60,21 @@ In production (`NODE_ENV=production`), server now refuses to start if:
 
 Local development still supports localhost/file-based workflow.
 
-## Deploy via Railway
+## Deploy (Generic Cloud / Firebase-Friendly)
 
-From Railway service settings:
-- Root Directory: `backend`
-- Build command: `npm install`
+Deploy this `backend` folder to any Node.js host (for example Firebase Cloud Run, Cloud Functions, or any VPS).
+
+Recommended runtime setup:
+- Node.js 20+
+- Install command: `npm install`
 - Start command: `npm start`
 - Health check path: `/api/health`
 
-Set these env vars in Railway:
+Set these env vars in your hosting provider:
 - `NODE_ENV=production`
 - `JWT_SECRET=<strong-random-secret>`
 - `ADMIN_PASS=<strong-admin-password>`
-- `BACKEND_PUBLIC_URL=https://osint-redteam-production.up.railway.app`
-- `FRONTEND_PUBLIC_URL=https://osinttool.vercel.app`
-- `CORS_ORIGINS=https://osinttool.vercel.app,https://osint-redteam-production.up.railway.app`
-- `DATABASE_URL=<your-supabase-postgres-uri>`
+- `BACKEND_PUBLIC_URL=https://api.your-domain.com`
+- `FRONTEND_PUBLIC_URL=https://your-frontend-domain.com`
+- `CORS_ORIGINS=https://your-frontend-domain.com`
+- `DATABASE_URL=<your-postgres-connection-uri>`
