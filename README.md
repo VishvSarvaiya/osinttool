@@ -133,7 +133,10 @@ Quick commands:
 npm install -g firebase-tools
 firebase login
 firebase use --add
-firebase deploy --only hosting
+cd functions
+npm install
+cd ..
+firebase deploy --only hosting,functions
 ```
 
 ## Security Highlights
