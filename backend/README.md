@@ -60,17 +60,19 @@ In production (`NODE_ENV=production`), server now refuses to start if:
 
 Local development still supports localhost/file-based workflow.
 
-## Deploy via Render
+## Deploy via Railway
 
-From repository root:
-- `render.yaml` is already included.
-- Render build command: `npm --prefix backend install`
-- Render start command: `npm --prefix backend start`
-- Health check: `/api/health`
+From Railway service settings:
+- Root Directory: `backend`
+- Build command: `npm install`
+- Start command: `npm start`
+- Health check path: `/api/health`
 
-Set these env vars in Render:
+Set these env vars in Railway:
 - `NODE_ENV=production`
 - `JWT_SECRET=<strong-random-secret>`
 - `ADMIN_PASS=<strong-admin-password>`
-- `CORS_ORIGINS=https://your-app.onrender.com`
-- `DATABASE_URL=<your-render-postgres-external-url>`
+- `BACKEND_PUBLIC_URL=https://osint-redteam-production.up.railway.app`
+- `FRONTEND_PUBLIC_URL=https://osinttool.vercel.app`
+- `CORS_ORIGINS=https://osinttool.vercel.app,https://osint-redteam-production.up.railway.app`
+- `DATABASE_URL=<your-supabase-postgres-uri>`

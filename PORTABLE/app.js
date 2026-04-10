@@ -6,14 +6,17 @@ const HISTORY_KEY="osint_console_history";
 const USERS_KEY="osint_users_v1";
 const SESSION_KEY="osint_session_user";
 const isWebContext = window.location.protocol === "http:" || window.location.protocol === "https:";
-const defaultApiBase = isWebContext ? (window.location.origin + "/api") : "http://localhost:8787/api";
+const host = isWebContext ? String(window.location.hostname || "").toLowerCase() : "";
+const isHostedStatic = isWebContext && (host.endsWith(".vercel.app") || host.endsWith(".netlify.app"));
 const KNOWN_BACKEND_API_FALLBACKS = [];
-if (isWebContext) {
-  const host = String(window.location.hostname || "").toLowerCase();
-  if (host.endsWith(".vercel.app") || host.endsWith(".netlify.app")) {
-    KNOWN_BACKEND_API_FALLBACKS.push("https://osint-redteam.onrender.com/api");
-  }
+if (isHostedStatic) {
+  KNOWN_BACKEND_API_FALLBACKS.push("https://osint-redteam-production.up.railway.app/api");
 }
+const defaultApiBase = isWebContext
+  ? (isHostedStatic && KNOWN_BACKEND_API_FALLBACKS[0]
+      ? KNOWN_BACKEND_API_FALLBACKS[0]
+      : (window.location.origin + "/api"))
+  : "http://localhost:8787/api";
 let savedApiBase = localStorage.getItem("osint_api_base") || "";
 if (isWebContext && /localhost:8787\/api/i.test(savedApiBase)) {
 savedApiBase = "";
